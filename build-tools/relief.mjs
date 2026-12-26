@@ -7,7 +7,9 @@ import {gzipSync} from 'node:zlib'
 import {airport,rad} from '../src/data.js'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-const ids=('LOWI LSGG LSZH LFML LFMN URSS URMM UGTB UAAA ENBR NZQN NZCH PHNL PHOG PHTO LPMA TNCM VHHH KSFO KLAX KSEA KLAS KPDX RJTT RJBB RJAA LTFM UUEE ULLI UUDD OMDB OTHH EDDF EDDM EGLL LFPG KJFK EHAM YSSY WSSS BIKF LIRF LIPZ UWKD UBBB OMAA LTAI UUDL VNLK VNKT LDSP LOWW ZBAA ZSPD').split(' ')
+const ids=('LOWI LSGG LSZH LFML LFMN URSS URMM UGTB UAAA ENBR NZQN NZCH PHNL PHOG PHTO LPMA TNCM VHHH KSFO KLAX KSEA KLAS KPDX RJTT RJBB RJAA LTFM UUEE ULLI UUDD OMDB OTHH EDDF EDDM EGLL LFPG KJFK EHAM YSSY WSSS BIKF LIRF LIPZ UWKD UBBB OMAA LTAI UUDL VNLK VNKT LDSP LOWW ZBAA ZSPD '+
+ 'KSQL KPAO URML ENGM YMML TJSJ LPPT UUWW UUBW USSS UNNT URKK URKA URMG UMMS UWUU UWWW UGEE UFA UUBC UWGG USPP URRP URWW USRR UCFM UTTT UKBB UUEW UNKL UHHH UIII UHWW UMKK ULMM ULAA UUOB UWPS URMT '+
+ 'LEBL LEMD LGAV LCLK EGKK KBFI CYYZ CYVR KDEN KASE KLGA KEWR VTBS WMKK RKSI ZGGG NZAA LEBB LSGS LOWS LFLB LDZA LGKR LFMK LEMG').split(' ')
 const db=new Map(JSON.parse(readFileSync('public/airports.json')).map(row=>[row[0],airport(row)]))
 const size=289,half=(size-1)/2,step=250,zoom=9,W=256*2**zoom
 const regions=ids.map(id=>db.get(id)).filter(Boolean)
@@ -69,7 +71,7 @@ for(const a of regions){
  index[a.id]=output.length
  output.push(Buffer.from(plane.buffer))
 }
-if(!output.length)throw Error('No data')
+if(output.length<54)throw Error('Insufficient terrain coverage')
 const meta=Buffer.from(JSON.stringify({index,size,step,scale:3})+'\n')
 if(meta.length%2)output.unshift(Buffer.from([32]))
 output.unshift(meta)

@@ -100,14 +100,14 @@ export function panels(host,s,nav,manual,toggle,job){
   last=now
   if(!host.classList.contains('interior')){
    mini.getContext('2d').drawImage(nav.surface,0,0,260,260)
-   host.querySelector('#mini span').textContent=nav.km+' км'
+   host.querySelector('#mini span').textContent=nav.km<1?Math.round(nav.km*1000)+' м':nav.km+' км'
   }
   if(!screen)return
   const c=$('.instrument').getContext('2d')
   if(screen==='map'){
    c.drawImage(nav.surface,0,0)
    $('[data-key="north"]').textContent=nav.north?'Север ↑':'Курс ↑'
-   $('#navInfo').textContent=s.to.code+' · '+km(s.dist)+' · '+dir(s.course)+' · ВПП '+s.to.rwy
+   $('#navInfo').textContent=s.ops.taxi?s.from.code+' · A → A1 · ВПП '+s.from.rwy:s.to.code+' · '+km(s.dist)+' · '+dir(s.course)+' · ВПП '+s.to.rwy
   }else if(screen==='pfd')primary(c,s,job.plane)
   else if(screen.startsWith('dial'))analog(c,s,Number(screen.slice(4)))
   else{

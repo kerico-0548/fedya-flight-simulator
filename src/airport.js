@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {canvasTexture} from './scenery'
 import {random} from './earth'
+import {aircraftMotion,guidance} from './traffic'
 import {apron} from './apron'
 import {woodland} from './trees'
 import {rad,local,clamp} from './data'
@@ -51,11 +52,25 @@ function makeBatch(root,instances,geometry,mat){
  })
  root.add(batch)
 }
-export function airfield(scene,a,hour,quality,weather,trees=true){
+export function airfield(scene,a,hour,quality,weather,trees,traffic,models,path){
  const rand=random((a.lat*1e5)|0)
  const root=new T.Group();scene.add(root)
  root.rotation.y=-a.axis*rad
  const L=a.len,W=clamp(a.width,18,80)
+ const turf=new T.Mesh(new T.PlaneGeometry(221,L+112),new T.MeshLambertMaterial({
+  map:canvasTexture(512,512,(c,w,h)=>{
+   c.fillStyle='#748151';c.fillRect(0,0,w,h)
+   for(let i=0;i<16;i++){
+    c.fillStyle=i%2?'#9ea56830':'#47503819';c.fillRect(i*32,0,32,h)
+   }
+   for(let i=0;i<35000;i++){
+    c.fillStyle=rand()<.42?'#454e3738':'#c6c87b29'
+    c.fillRect(rand()*w,rand()*h,rand()*5,rand()*7)
+   }
+  },true)
+ }))
+ turf.material.map.repeat.set(2,L/123)
+ turf.rotation.x=-Math.PI*.5;turf.position.set(6,.018,0);root.add(turf)
  const plane=new T.Mesh(new T.PlaneGeometry(W,L),new T.MeshStandardMaterial({map:paintStrip(a,rand),roughness:weather===2?.37:.89}))
  plane.rotation.x=-Math.PI/2;plane.position.y=.12;root.add(plane)
  const blocks=[],lamps=[],leaves=[]
@@ -97,8 +112,10 @@ export function airfield(scene,a,hour,quality,weather,trees=true){
   box(315,z,77,h,89,0xb7bbb8)
   box(275,z,5,h*.48,84,0x304459,h*.44)
   box(310,z,91,1.1,92,0xe0e2e1,h)
-  box(250,z,51,3.8,5.1,0xc0c7ca,5)
-  box(222,z,11,7,6,0x505c68)
+  if(i!==path?.gate){
+   box(250,z,51,3.8,5.1,0xc0c7ca,5)
+   box(222,z,11,7,6,0x505c68)
+  }
   for(let j=0;j<6;j++)lamp(270,z+j*13-40,hour===3?0xffd675:0xc8d7de,h*.67,1)
   lamp(279,z,0xff2929,h+2)
  }
@@ -108,19 +125,30 @@ export function airfield(scene,a,hour,quality,weather,trees=true){
  box(195,tz,18,1,17,0xe4e9ef,42*size+4)
  box(195,tz,1,11,1,0xe2e1dd,42*size+5)
  lamp(195,tz,0xff1722,42*size+16,.99)
+ // Shelter belts around the field with irregular gaps between stands of trees.
+ for(let i=0;i<(quality+1)*33;i++){
+  const cx=-(118+rand()*152),cz=(rand()-.5)*(L+680)
+  for(let k=0;k<11;k++){
+   const h=7+rand()*13
+   const x=cx+rand()*62-31,z=cz+rand()*123-62
+   leaves.push([x,h*.5,z,h*.32,h,h*.32])
+  }
+ }
  for(let i=0;i<(quality+1)*155;i++){
   let x=-(87+rand()*241),z=(rand()-.5)*L*1.35
   const h=5+rand()*9
   leaves.push([x,h/2,z,h*.32,h,h*.32,rand()<.5?0x2b492d:0x355d39])
  }
- const update=apron(root,a,rand,hour,quality,box,lamp)
+ const update=apron(root,a,rand,hour,quality,box,lamp,path)
+ const signals=path&&guidance(root,a,path,box,lamp)
+ const motion=aircraftMotion(root,traffic,models)
  makeBatch(root,blocks,new T.BoxGeometry(),new T.MeshLambertMaterial())
  makeBatch(root,lamps,new T.SphereGeometry(1,5,4),new T.MeshBasicMaterial({fog:false}))
  if(trees)woodland(root,leaves)
- return state=>{
+ return (state,photo)=>{
   const d=local(state.pos,a)
-  root.visible=Math.hypot(d.x,d.z)<29000
+  root.visible=!photo&&Math.hypot(d.x,d.z)<29000
   root.position.set(d.x,a.elev,d.z)
-  if(root.visible)update(state,Math.hypot(d.x,d.z))
+  if(root.visible){update(state,Math.hypot(d.x,d.z));signals?.(state);motion(state)}
  }
 }

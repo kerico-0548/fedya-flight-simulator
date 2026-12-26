@@ -12,7 +12,7 @@ const price=(pilot,i)=>owns(pilot,i)?'<span class="owned">'+ic('Check',15)+'В �
 
 export function hangar(pilot){
  const count=planes.filter((_,i)=>owns(pilot,i)).length
- return '<div class="fleetTitle"><div><h1>Ангар</h1><small>В парке '+count+' из '+planes.length+'</small></div>'+coins(pilot.cash)+'</div><div class="fleetGrid">'+
+ return '<div class="fleetTitle"><div><h1>Ангар</h1><small>В парке '+count+' из '+planes.length+'</small></div>'+coins(pilot.cash)+'</div><button data-do="promo" class="promo">'+ic('Ticket')+'Промокод'+ic('ChevronRight',16)+'</button><div class="fleetGrid">'+
  planes.map((p,i)=>button('hangar:'+i,
  '<div class="planePhoto">'+cover(i)+'<span>'+price(pilot,i)+'</span></div><div class="planeInfo"><div><h3>'+p.title+'</h3><small>'+p.type+'</small></div>'+ic('ChevronRight',18)+'</div>',
  'fleetCard glass')).join('')+'</div><p class="fineprint">Кредиты начисляются за задания и успешные посадки в свободном полёте. Покупки и баланс сохраняются в этом браузере.</p>'

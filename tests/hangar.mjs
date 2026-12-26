@@ -50,7 +50,7 @@ try{
  await tap('hangar:3')
  assert.equal(await page.locator('[data-do="buy:3"]').count(),0)
  await tap('close')
- await tap('settings');await tap('difficulty:2');await tap('quality:0')
+ await tap('settings');await tap('difficulty:2');await tap('quality:0');await tap('spawn:1')
  await tap('toggle:trees');await tap('toggle:clouds');await tap('close')
  // A saved pilot from 1.1. No test hooks or credit edits in application code.
  await page.evaluate(()=>localStorage['fedya-pilot']=JSON.stringify({done:[0,1,2,3,4,5],flights:6,xp:1420,km:950,log:[]}))

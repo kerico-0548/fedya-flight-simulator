@@ -30,7 +30,9 @@ export function landscape(scene,state,hour,wx,quality,worldData,job){
   maps[k]={value:tex}
  }
 
- const cities=cityscape(scene,state,worldData,hour,quality)
+ const downtown=new T.Group()
+ scene.add(downtown)
+ const cities=cityscape(downtown,state,worldData,hour,quality)
  const globe=new T.Texture(worldData.bitmap)
  globe.wrapS=T.RepeatWrapping;globe.needsUpdate=true
  const rand=random(538)
@@ -96,8 +98,9 @@ export function landscape(scene,state,hour,wx,quality,worldData,job){
  scene.add(clouds)
  let origin,anchor=new T.Vector2(),last,regionCenter
  const spacing=i=>{const u=(2*i/N-1);return u*4620+u**3*10800+u**7*42800}
- function update(s,camera){
-  cities(s)
+ function update(s,camera,photo){
+  ground.visible=downtown.visible=!photo
+  if(!photo)cities(s)
   if(!regionCenter||distance(s.pos,regionCenter)>8000){
    regionCenter={...s.pos}
    layerContext.fillStyle='#000';layerContext.fillRect(0,0,layerCanvas.width,layerCanvas.height)

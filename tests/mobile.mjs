@@ -30,6 +30,7 @@ try{
  await click('wx');await click('choose:wx:1')
  await click('hour');await click('choose:hour:0')
  await page.setViewportSize({width:844,height:390})
+ await click('startingPoint');await click('choose:spawn:1')
  await shot('wide')
  await click('start')
  await page.waitForSelector('#speed:not(:empty)')

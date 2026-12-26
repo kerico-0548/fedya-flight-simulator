@@ -189,6 +189,11 @@ export class Flight{
   this.time+=dt
   const p=this.p
   if(!this.engine||this.fuel===0)this.auto=false
+  if(this.ops){
+   const taxi=this.ops.taxi
+   this.ops.update(dt)
+   if(taxi)return
+  }
   if(!this.ground&&this.stage==='start'&&this.agl>55)this.stage='cruise'
   if(this.auto&&this.handover){
    this.auto=false;this.handoff=true

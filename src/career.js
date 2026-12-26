@@ -12,7 +12,12 @@ export function loadPilot(saved={}){
  const legacy=done.reduce((sum,i)=>sum+jobs[i][9],0)+Math.max(0,flights-done.length)*750
  return {xp:count(saved.xp),done,flights,km:Math.max(0,Number(saved.km)||0),
   log:Array.isArray(saved.log)?saved.log.slice(0,40):[],owned,
-  cash:saved.cash===undefined?legacy:count(saved.cash)}
+  promo5m:saved.promo5m===true,cash:saved.cash===undefined?legacy:count(saved.cash)}
+}
+export function redeem(pilot,code){
+ if(String(code).trim().toUpperCase()!=='FEDYA5M')return {error:'Проверьте промокод и попробуйте ещё раз.'}
+ if(pilot.promo5m)return {error:'Вы уже активировали этот промокод.'}
+ return {profile:{...pilot,promo5m:true,cash:pilot.cash+5000000}}
 }
 export const owns=(pilot,i)=>valid(i,planes.length)&&(!planes[i].price||pilot.owned.includes(i))
 export const currentJob=pilot=>jobs.findIndex((j,i)=>!pilot.done.includes(i))

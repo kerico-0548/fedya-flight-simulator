@@ -1,22 +1,31 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {landscape} from './scenery'
+import {notify} from './ui'
+import {fleet} from './traffic'
 import {airfield} from './airport'
 import {clamp,rad,angle,dir} from './data'
 import {random} from './earth'
 import {makeDeck} from './deck'
 
-export async function makeView(host,state,job,quality,geo,nav,action,initial){
- const [aircraft,deck]=await Promise.all([new GLTFLoader().loadAsync('./model/'+job.plane+'.glb'),makeDeck(host,job,nav,action,quality)])
+export async function makeView(host,state,job,quality,geo,nav,action,initial,googleKey){
+ const [aircraft,deck,models]=await Promise.all([new GLTFLoader().loadAsync('./model/'+job.plane+'.glb'),makeDeck(host,job,nav,action,quality),fleet(state)])
  const model=aircraft.scene
  const render=new T.WebGLRenderer({antialias:quality>0,alpha:false,powerPreference:'high-performance'})
  render.setPixelRatio(Math.min(window.devicePixelRatio,[.88,1.35,2][quality]))
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.75,82000)
  const surface=landscape(scene,state,job.hour,job.wx,quality,geo,job)
- const airports=[state.from,state.to].map(a=>airfield(scene,a,job.hour,quality,job.wx,job.trees))
+ const airports=[state.from,state.to].map((a,i)=>airfield(scene,a,job.hour,quality,job.wx,job.trees,i?state.ops.inbound:state.ops.out,models,i?null:state.ops.path))
  const canvas=render.domElement
  canvas.className='view'
  host.prepend(canvas)
+ let photo
+ if(googleKey){
+  try{
+   const {photoreal}=await import('./photoreal')
+   photo=photoreal(scene,cam,render,host,googleKey,quality)
+  }catch{notify('Не удалось подключить Google Maps. Используется встроенная карта.')}
+ }
  const glass=host.querySelector('#overlay'),ctx=glass.getContext('2d')
  let width,height,mode=initial,orbit=0,elevation=.235,gear=1
  host.classList.toggle('interior',mode===1)
@@ -140,7 +149,7 @@ export async function makeView(host,state,job,quality,geo,nav,action,initial){
   model.visible=mode!==1
   if(mode===0){
    const radius=scale*61*factor
-   gap.set(0,radius*Math.sin(elevation)+2*scale,radius*Math.cos(elevation)).applyAxisAngle(up,hdg+orbit+(s.ground&&!s.landed?.52*clamp(1-s.ias/(s.p.vr*.89),0,1):0)+clamp((s.agl-400)/900,0,1)*.185)
+   gap.set(0,radius*Math.sin(s.ops.taxi?Math.max(elevation,.43):elevation)+2*scale,radius*Math.cos(elevation)).applyAxisAngle(up,hdg+orbit+(s.ground&&!s.landed&&!s.ops.taxi?.52*clamp(1-s.ias/(s.p.vr*.89),0,1):0)+clamp((s.agl-400)/900,0,1)*.185)
    cam.position.copy(model.position).add(gap)
    aim.set(0,2.5*scale,-4*scale).applyAxisAngle(up,hdg).add(model.position)
    cam.up.set(0,1,0)
@@ -155,8 +164,9 @@ export async function makeView(host,state,job,quality,geo,nav,action,initial){
    cam.quaternion.copy(model.quaternion)
    cam.rotateY(1.35+orbit);cam.rotateX(-.15)
   }
-  for(const place of airports)place(s)
-  surface(s,cam)
+  const active=photo?.update(s)===true
+  for(const place of airports)place(s,active)
+  surface(s,cam,active)
   render.render(scene,cam)
   ctx.clearRect(0,0,width,height)
   if(job.wx===2){
@@ -175,6 +185,7 @@ export async function makeView(host,state,job,quality,geo,nav,action,initial){
   }
  }
  function dispose(){
+  photo?.dispose()
   const mats=new Set(),textures=new Set(),geometries=new Set()
   for(const root of [scene,deck.scene])root.traverse(o=>{
    if(o.isInstancedMesh)o.dispose()

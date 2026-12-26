@@ -1,4 +1,5 @@
 import {local,angle,rad,clamp,dir,distance,km} from './data'
+import {toGeo} from './ground'
 import {layers} from './layers'
 let loading
 const image=url=>new Promise((resolve,reject)=>{
@@ -11,7 +12,7 @@ export function geography(){
    image('./globe.webp'),...['pastures','canopy','alpine','district'].map(k=>image('./terrain/'+k+'.webp'))
  ]).then(([raster,points,bitmap,fields,forestMap,cliffs,blocks])=>({raster,materials:{fields,forestMap,cliffs,blocks},cities:points.map(([lat,lon,name,pop])=>({lat,lon,name,pop})),bitmap}))
 }
-const ranges=[2,5,10,20,40,80,160,320,640]
+const ranges=[.12,.25,.5,1,2,5,10,20,40,80,160,320,640]
 const stroke=(c,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.stroke()}
 const label=(c,txt,x,y,color,size=17)=>{
  c.font='600 '+size+'px Arial';c.fillStyle=color;c.lineWidth=5;c.strokeStyle='#041420ee';c.strokeText(txt,x,y);c.fillText(txt,x,y)
@@ -23,7 +24,7 @@ export function navigation(state,world,geo,airports){
  const bg=tile.getContext('2d')
  const surface=document.createElement('canvas');surface.width=surface.height=540
  const c=surface.getContext('2d')
- let anchor,scale=2,north=false,dirty=true,time=-100,nearby=[],towns=[],trail=[],lastTrail
+ let taxiScale=1,anchor,scale=6,north=false,dirty=true,time=-100,nearby=[],towns=[],trail=[],lastTrail
  function rebuild(){
   anchor={...state.pos}
   const size=ranges[scale]*1000*3.1
@@ -58,8 +59,8 @@ export function navigation(state,world,geo,airports){
   nearby=airports.filter(a=>a.id!==state.from.id&&a.id!==state.to.id&&near(a)).slice(0,48)
   dirty=false
  }
- const api={surface,get km(){return ranges[scale]},get north(){return north},
-  zoom(delta){scale=clamp(scale+delta,0,ranges.length-1);dirty=true},
+ const api={surface,get km(){return ranges[state.ops?.taxi?taxiScale:scale]},get north(){return north},
+  zoom(delta){if(state.ops?.taxi)taxiScale=clamp(taxiScale+delta,0,5);else scale=clamp(scale+delta,4,ranges.length-1);dirty=true},
   rotate(){north=!north;time=-100},
   reset(){trail=[];lastTrail=null;dirty=true},
   draw(s,now){
@@ -77,6 +78,28 @@ export function navigation(state,world,geo,airports){
    c.fillStyle='#061320';c.fillRect(-270,-270,540,540)
    c.save();arc(c,0,0,231);c.clip()
    const [u,v]=xy(anchor)
+   if(s.ops?.taxi){
+    const a=s.from,p=s.ops.path
+    const [x,y]=xy(a)
+    c.save();c.translate(x,y);c.rotate((a.axis-hdg)*rad);c.scale(k,k)
+    c.fillStyle='#153835';c.fillRect(-12000,-12000,24000,24000)
+    c.fillStyle='#455a69';c.fillRect(96,-a.len*.5,28,a.len)
+    c.fillRect(115,-a.len*.355,280,a.len*.71)
+    const n=Math.max(2,Math.floor(a.len/540))
+    for(let i=0;i<n;i++)c.fillRect(0,(i/(n-1)-.5)*(a.len-125)-12,110,24)
+    c.fillStyle='#1f2e3b';c.strokeStyle='#ddeefb';c.lineWidth=2/k
+    c.fillRect(-a.width*.5,-a.len*.5,a.width,a.len)
+    c.strokeRect(-a.width*.5,-a.len*.5,a.width,a.len)
+    c.fillStyle='#9bb4c3';c.fillRect(275,-a.len*.29,85,a.len*.58)
+    c.beginPath();for(const q of p.points)c.lineTo(q.x,q.z)
+    stroke(c,'#06212a',11/k);stroke(c,'#ffd250',6/k)
+    c.beginPath();c.moveTo(p.stop,p.entry-20);c.lineTo(p.stop,p.entry+20)
+    stroke(c,s.ops.cleared?'#32ffd7':'#ff6957',7/k)
+    c.restore()
+    for(const [name,px,pz] of [['A',139,p.z+70],['A1',p.stop,p.entry+40],[a.rwy,0,p.entry-80]]){
+     const at=xy(toGeo(a,px,pz));label(c,name,...at,'#ffe391',30)
+    }
+   }else{
    c.save();c.translate(u,v);c.rotate(-hdg*rad);c.drawImage(tile,-360,-360,720,720);c.restore()
    c.textAlign='center'
    for(let p of towns.slice(0,14)){
@@ -113,6 +136,16 @@ export function navigation(state,world,geo,airports){
     c.setLineDash([6,5]);c.beginPath();c.moveTo(0,-len/2-24);c.lineTo(0,len/2+Math.min(220,12000*k));stroke(c,'#81f1ff',2);c.restore()
     label(c,a.code,x+(x>120?-38:38),y-13,'#fff',18)
    }
+   }
+   for(const t of [s.ops?.out,s.ops?.inbound]){
+    if(!t?.pose)continue
+    const p=t.pose,[x,y]=xy(toGeo(t.a,p.x,p.z))
+    if(Math.hypot(x,y)>235)continue
+    c.save();c.translate(x,y);c.rotate((p.hdg+t.a.axis-hdg)*rad)
+    c.beginPath();c.moveTo(0,-16);c.lineTo(12,13);c.lineTo(0,7);c.lineTo(-12,13);c.closePath()
+    stroke(c,'#051320',5);c.fillStyle='#75efff';c.fill();c.restore()
+    label(c,p.number,x+28,y-16,'#87faff',20)
+   }
    c.restore()
    c.save();c.rotate((s.hdg-hdg)*rad)
    c.beginPath();c.moveTo(0,-24);for(const [x,y] of [[4,-8],[21,3],[21,8],[4,3],[3,15],[9,20],[9,23],[0,20],[-9,23],[-9,20],[-3,15],[-4,3],[-21,8],[-21,3],[-4,-8]])c.lineTo(x,y)
@@ -127,8 +160,8 @@ export function navigation(state,world,geo,airports){
    c.textAlign='left';label(c,north?'N UP':'HDG',-256,-232,'#62defc',20)
    label(c,dir(s.hdg),-256,-204,'#f8fbff',24)
    label(c,api.km+' KM',-256,250,'#78e6ff',22)
-   c.textAlign='right';label(c,s.to.code,255,-232,'#ff93ed',22)
-   label(c,km(s.dist),255,-206,'#fff',17)
+   c.textAlign='right';label(c,s.ops?.taxi?s.from.code:s.to.code,255,-232,'#ff93ed',22)
+   label(c,s.ops?.taxi?'ВПП '+s.from.rwy:km(s.dist),255,-206,'#fff',17)
    label(c,'GS '+Math.round(s.gs*1.94384),255,250,'#f1ffff',20)
    c.restore()
   }}

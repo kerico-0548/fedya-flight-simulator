@@ -1,6 +1,8 @@
 import {ic,btn,$,notify,safe,get,set} from './ui'
 import {planes,dir,km,angle,clamp} from './data'
 import {globe,terrain} from './earth'
+import {GroundControl} from './ground'
+import {radioPanel} from './radio'
 import {Flight} from './physics'
 import {makeView} from './view'
 import './game.css'
@@ -8,21 +10,22 @@ import './deck.css'
 import {geography,navigation} from './navigation'
 import {panels} from './panels'
 import {voices} from './audio'
-export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd,onPause}){
+export async function createGame({pref,job,leg,a,b,airports,approach,audio,googleKey,onEnd,onPause}){
  const host=$('#game'),plane=planes[job.plane]
  const [earth,geo]=await Promise.all([globe(),geography()])
  const state=new Flight(plane,a,b,job.wx,terrain(earth,a,b),pref.difficulty,job.manualHeight)
  const nav=navigation(state,earth,geo,airports)
  if(approach){state.final();state.trim=-3}
+ state.ops=new GroundControl(state,pref.spawn!==1)
  state.flown=0
  const radio=voices(state)
  const cell=(title,id,sub)=>'<div class="readout"><label>'+title+'</label><b id="'+id+'"></b><span id="'+id+'Sub">'+sub+'</span></div>'
- host.innerHTML='<canvas id="overlay"></canvas><div class="bar">'+btn('pause','Pause','Пауза')+'<button id="ap">АП</button><button id="rate">×1</button><button class="path" data-do="pause">'+safe(a.code)+ic('ArrowRight',14)+safe(b.code)+'</button><button id="skip" title="Перейти к посадке" aria-label="Перейти к посадке">'+ic('PlaneLanding')+'</button><button id="systems" aria-label="Системы самолёта">'+ic('SlidersHorizontal')+'</button><button id="cam" aria-label="Сменить камеру">'+ic('Camera')+'</button></div>'+
+ host.innerHTML='<canvas id="overlay"></canvas><div class="bar">'+btn('pause','Pause','Пауза')+'<button id="ap">АП</button><button id="rate">×1</button><button id="comm" aria-label="Связь с диспетчером">'+ic('Headset')+'<span>Связь</span></button><button class="path" data-do="pause">'+safe(a.code)+ic('ArrowRight',14)+safe(b.code)+'</button><button id="skip" title="Перейти к посадке" aria-label="Перейти к посадке">'+ic('PlaneLanding')+'</button><button id="systems" aria-label="Системы самолёта">'+ic('SlidersHorizontal')+'</button><button id="cam" aria-label="Сменить камеру">'+ic('Camera')+'</button></div>'+
  '<div class="meters">'+cell('Скорость','speed','уз')+cell('Курс','heading','')+cell('Высота','alt','м')+'</div><div id="advice"></div><div id="approach" hidden></div>'+
  '<div class="controls"><div id="power"><span>Тяга</span><div class="rail"><i></i><b></b></div><strong>0%</strong></div><div id="switches"><button id="gear">'+ic('Disc3')+'Шасси</button><button id="flap">'+ic('ChevronsUp')+'Закр. 1</button><button id="brake">Тормоз</button></div><div class="steer"><div id="stick"><i></i></div><div id="rudder"><i></i></div></div></div>'
  host.insertAdjacentHTML('beforeend','<button id="mini" aria-label="Открыть мини-карту"><canvas width="260" height="260"></canvas><span></span></button><button id="mapKey" aria-label="Карта полёта">'+ic('Map')+'</button><section id="avionics" hidden></section>')
  let popup
- const view=await makeView(host,state,{...pref,...job},pref.quality,geo,nav,k=>popup.action(k),get('camera',1))
+ const view=await makeView(host,state,{...pref,...job},pref.quality,geo,nav,k=>popup.action(k),get('camera',1),googleKey)
  const sound=audio&&pref.sound?engine(audio,plane.gear):null
  const ac=new AbortController()
  const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:ac.signal})
@@ -31,14 +34,15 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
  const throttle=lever.querySelector('strong'),level=$('.rail i'),knob=$('.rail b'),course=$('#headingSub'),vsi=$('#altSub')
  const setRate=n=>{rate=n;time.textContent='×'+n}
  const manual=()=>{if(state.auto){state.auto=false;setRate(1);state.brake=false;state.hold={hdg:null,ias:null,alt:null};state.trim=state.stage==='final'?-3:0}}
+ const comm=radioPanel(host,state,manual)
  function toggle(){
   if(state.auto){manual();notify('Ручное управление');return}
-  if(state.handover)return notify(state.ground?'Режим «Эксперт» · Взлетите вручную':'Ручной заход ниже '+state.manualHeight+' м')
+  if(state.handover&&!state.ops.taxi)return notify(state.ground?'Режим «Эксперт» · Взлетите вручную':'Ручной заход ниже '+state.manualHeight+' м')
   if(!state.engine)return notify('Запустите двигатель в разделе «Системы»')
   state.auto=true;state.trim=0;state.spoilers=false;state.parking=false
   state.hold={hdg:null,alt:null,ias:null}
-  if(state.stage!=='final'&&state.dist<9000&&state.remaining>0&&Math.abs(state.rel.x)<1000)state.stage='final'
-  notify('Автопилот ведёт самолёт')
+  if(!state.ground&&state.stage!=='final'&&state.dist<9000&&state.remaining>0&&Math.abs(state.rel.x)<1000)state.stage='final'
+  notify(state.ops.taxi?'Автоматическое руление':'Автопилот ведёт самолёт')
  }
  popup=panels(host,state,nav,manual,toggle,job)
  $('#mini').onclick=$('#mapKey').onclick=()=>popup.action('map')
@@ -90,12 +94,13 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
  }
  on(window,'keydown',e=>{
   if(!running)return
+  if(e.code==='Escape'&&comm.open){e.preventDefault();comm.close();return}
   if(e.code==='Escape'&&popup.open){e.preventDefault();popup.close();return}
   if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();onPause();return}
   if(['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code)||e.code.startsWith('Arrow')){
    e.preventDefault();manual();keys[e.code]=true;keyControl()
   }
-  if(!e.repeat)({KeyC:$('#cam'),KeyG:gear,KeyF:flap,KeyM:ap,KeyN:$('#mini'),KeyB:$('#systems')})[e.code]?.click()
+  if(!e.repeat)({KeyR:$('#comm'),KeyC:$('#cam'),KeyG:gear,KeyF:flap,KeyM:ap,KeyN:$('#mini'),KeyB:$('#systems')})[e.code]?.click()
  })
  on(window,'keyup',e=>{if(running&&keys[e.code]){delete keys[e.code];keyControl()}})
  on(document,'visibilitychange',()=>{if(document.hidden&&running)onPause()})
@@ -113,6 +118,14 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   tips.textContent=impending?'Примите управление · АП до '+s.manualHeight+' м':pref.hints||s.stalled?(s.auto?'АП · '+(s.ground?s.landed?'Торможение':'Взлёт':s.stage==='final'?'Заход на ВПП '+s.to.rwy:Object.values(s.hold).some(v=>v!==null)?'Заданный режим':'По маршруту в '+b.code):s.info):''
   tips.classList.toggle('warn',s.stalled||!!impending)
   $('#speedSub').textContent=s.phase||'уз'
+  if(s.ops.taxi){
+   const o=s.ops
+   course.textContent=o.released?'A → A1 · ВПП '+s.from.rwy:'Стоянка '+(o.path.gate+1)
+   tips.textContent=o.hint
+   tips.classList.toggle('warn',o.waiting||o.offset>13)
+   $('#speedSub').textContent='уз · РУЛЕНИЕ'
+  }
+  comm.draw()
   const landing=!s.ground&&s.remaining<5400&&s.remaining> -s.to.len&&Math.abs(s.rel.x)<500
   const ref=$('#approach')
   ref.hidden=!landing
@@ -157,7 +170,7 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   request=requestAnimationFrame(loop)
  }
  function pause(){
-  popup.close();running=false;cancelAnimationFrame(request)
+  popup.close();comm.close();running=false;cancelAnimationFrame(request)
   keys={};keyControl();sound?.mute();radio.pause()
  }
  function resume(){
@@ -168,7 +181,7 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   request=requestAnimationFrame(loop)
  }
  function final(){
-  radio.skip();nav.reset();state.final();setRate(1);acc=0
+  radio.skip();nav.reset();state.final();state.ops.arrival();comm.close();setRate(1);acc=0
   if(!state.auto)state.trim=-3
  }
  return {state,final,pause,resume,dispose(){pause();radio.dispose();ac.abort();view.dispose();sound?.dispose();$('#notice').classList.remove('visible')}}

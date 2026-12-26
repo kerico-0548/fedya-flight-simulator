@@ -1,9 +1,20 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {planes,jobs} from '../src/data.js'
-import {loadPilot,owns,available,payment,reward,currentJob,trade} from '../src/career.js'
+import {loadPilot,redeem,owns,available,payment,reward,currentJob,trade} from '../src/career.js'
 import {Flight,touchdown} from '../src/physics.js'
 
+test('Промокод начисляется один раз и сохраняется после покупки',()=>{
+ const original=loadPilot({cash:1250,xp:70,done:[0]})
+ assert.ok(redeem(original,'fake').error)
+ const {profile}=redeem(original,' fedya5m ')
+ assert.equal(profile.cash,5001250)
+ const saved=loadPilot(trade(profile,3))
+ assert.equal(saved.cash,4981250)
+ assert.equal(saved.xp,70)
+ assert.deepEqual(saved.done,[0])
+ assert.ok(redeem(saved,'FEDYA5M').error)
+})
 const landing=(i,more={})=>({p:planes[jobs[i][2]],end:{ok:true},departed:true,touch:.7,impact:{offset:0},flown:15000,from:{code:'A'},to:{code:'B'},...more})
 test('Каждое задание открывает ровно одно новое. Денег хватает на все пять покупок без повторов',()=>{
  let pilot=loadPilot()

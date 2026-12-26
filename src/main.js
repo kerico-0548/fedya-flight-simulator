@@ -3,12 +3,13 @@ import '@fontsource-variable/inter'
 import './style.css'
 import {planes,weather,times,ranks,jobs,airport,search,distance,km} from './data'
 import {$,ic,btn,safe,modal,show,notify,num,get,set} from './ui'
-import {owns,loadPilot,available,trade,reward,completionError,currentJob} from './career'
+import {owns,loadPilot,redeem,available,trade,reward,completionError,currentJob} from './career'
 import {coins,hangar,aircraftCard,campaign,confirmation,briefingCard} from './hangar'
 import {audioSettings,flightAudio,menuAudio} from './audio'
 import './hangar.css'
 const wxIcons=['Sun','Cloud','CloudRain','Wind'],timeIcons=['Sunrise','Sun','Sunset','Moon']
-const defaults={plane:0,route:['UUEE','URSS'],wx:0,hour:2,sound:true,hints:true,quality:1,difficulty:1,invert:false,clouds:true,trees:true,music:true,radio:true}
+const defaults={spawn:0,plane:0,route:['UUEE','URSS'],wx:0,hour:2,sound:true,hints:true,quality:1,difficulty:1,invert:false,clouds:true,trees:true,music:true,radio:true}
+let mapKey=''
 let pref={...defaults,...get('pref',{})}
 let profile=loadPilot(get('pilot',{}))
 audioSettings(pref)
@@ -37,7 +38,7 @@ function plan(){
   return '<button class="endpoint" data-do="edit:'+i+'"><span class="over">'+ic(i?'PlaneLanding':'PlaneTakeoff',17)+(i?'Прибытие':'Вылет')+'</span><strong class="'+(a.code.length>4?'long':'')+'">'+safe(a.code)+ic('ChevronDown',19)+'</strong><span class="city">'+safe(a.city)+'</span></button>'
  }
  const center='<div class="track"><button class="airline" data-do="swap" title="Поменять направление" aria-label="Поменять направление"><i></i>'+ic('Plane',24)+'<i></i></button><span>'+km(d)+'</span></div>'
- $('#plan').innerHTML='<div class="routing"><div class="ends">'+end(0)+center+end(n)+'</div><div class="details"><button data-do="stops">'+ic(n>1?'Route':'Plus',16)+(n>1?path.slice(1,-1).map(id=>safe(lookup(id).code)).join(' · '):'Добавить пересадку')+'</button><button class="trip" data-do="map" title="Карта маршрута">'+ic('Map',16)+duration(d)+'</button>'+btn('swap','ArrowLeftRight','Поменять направление','swap')+'</div></div>'+
+ $('#plan').innerHTML='<div class="routing"><div class="ends">'+end(0)+center+end(n)+'</div><div class="details"><button data-do="stops">'+ic(n>1?'Route':'Plus',16)+(n>1?path.slice(1,-1).map(id=>safe(lookup(id).code)).join(' · '):'Добавить пересадку')+'</button><button class="trip" data-do="map" title="Карта маршрута">'+ic('Map',16)+duration(d)+'</button>'+'<button class="spawn" data-do="startingPoint" aria-label="Выбрать место старта">'+ic(pref.spawn?'PlaneTakeoff':'ParkingCircle',16)+(pref.spawn?'ВПП':'Стоянка')+'</button>'+'</div></div>'+
  '<div class="dispatch"><div class="conditions"><button data-do="wx">'+ic(wxIcons[pref.wx],21)+weather[pref.wx]+ic('ChevronDown',15)+'</button><button data-do="hour">'+ic(timeIcons[pref.hour],21)+times[pref.hour]+ic('ChevronDown',15)+'</button></div>'+takeoff+'</div>'
 }
 function duration(d){
@@ -81,6 +82,13 @@ function choices(key){
  const wx=key==='wx',names=wx?weather:times,icons=wx?wxIcons:timeIcons
  show(wx?'Погода':'Время суток',names.map((name,i)=>'<button class="row" data-do="choose:'+key+':'+i+'">'+ic(icons[i])+name+(pref[key]===i?ic('Check'):'')+'</button>').join(''))
 }
+function maps(){
+ show('Ландшафт Google Maps','<p>Фотореалистичный 3D-рельеф доступен в полёте выше 220 м над землёй. На малой высоте работают игровые аэродромы. Покрытие зависит от региона.</p>'+
+ '<p>Нужен ваш ключ <a href="https://developers.google.com/maps/documentation/tile/3d-tiles" target="_blank" rel="noopener">Map Tiles API</a> с биллингом. Google может взимать плату. Ограничьте ключ этим API и сайтом <b>'+safe(location.origin+location.pathname.replace(/index\.html$/,'')+'*')+'</b>.</p>'+
+ '<p>Ключ действует в игре один этап, до перезагрузки. В Google передаются запросы 3D-плиток для игровой позиции. Физика, приборы и мини-карта используют данные симулятора.</p>'+
+ '<p><a href="https://maps.google.com/help/terms_maps/" target="_blank" rel="noopener">Условия Google Maps</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Конфиденциальность</a></p>'+
+ '<label class="find">'+ic('MapPinned')+'<input type="password" id="mapsKey" autocomplete="off" aria-label="Ключ Map Tiles API" placeholder="Ключ Map Tiles API" maxlength="160" spellcheck="false"></label><button data-do="mapsOn" class="primary">Включить на один этап</button><button data-do="mapsOff" class="secondary">Встроенный рельеф</button>','settings')
+}
 function settings(){
  const toggles=options=>options.map(([key,title])=>'<button class="row" data-do="toggle:'+key+'" aria-pressed="'+!!pref[key]+'">'+title+'<span class="toggle '+(pref[key]?'on':'')+'"></span></button>').join('')
  const group=(key,names)=>'<div class="segments">'+names.map((t,i)=>'<button aria-pressed="'+(i===pref[key])+'" class="'+(i===pref[key]?'chosen':'')+'" data-do="'+key+':'+i+'">'+t+'</button>').join('')+'</div>'
@@ -88,6 +96,9 @@ function settings(){
  show('Настройки','<h3>Графика</h3>'+group('quality',['Эконом','Баланс','Максимум'])+
  '<small>'+['Сниженное разрешение и дальность для слабых телефонов.','Сглаживание и детальный рельеф.','Высокая чёткость, дальность и плотность застройки.'][pref.quality]+'</small>'+
  toggles([['trees','Леса и деревья'],['clouds','Объёмные облака']])+
+ '<button class="row" data-do="maps">'+ic('MapPinned')+'Ландшафт Google Maps'+(mapKey?ic('Check'):ic('ChevronRight'))+'</button>'+
+ '<h3>Начало полёта</h3>'+group('spawn',['Стоянка','На ВПП'])+
+ '<small>На стоянке нажмите «Связь» и запросите руление. АП может провести самолёт по разметке.</small>'+
  '<h3>Взлёт и посадка</h3>'+group('difficulty',['Учебная','Пилот','Эксперт'])+
  '<small>'+['Полный автопилот. Касание до 5 м/с, больше допустимый крен и разброс скорости.','Касание до 3,3 м/с. Контроль скорости и закрылков, опасность удара хвостом и сноса на разбеге.','Взлёт и последние 120 м посадки вручную. До 1,9 м/с, точная скорость, курс и зона касания. Награда за свободный полёт ×1,5.'][pref.difficulty]+'</small>'+
  toggles([['hints','Подсказки в полёте'],['invert','Инвертировать тангаж']])+
@@ -97,7 +108,7 @@ function settings(){
  modal.scrollTop=scroll
 }
 function help(){
- show('Управление','<div class="manual"><h3>Кабина</h3><p>Коснитесь экрана или стрелочного прибора, чтобы его увеличить. SYS или значок ползунков открывает системы самолёта. SPD, HDG и ALT позволяют задать скорость, курс и высоту в полёте. NAV возвращает автопилот на маршрут. FD включает директорные планки, LDG — посадочные фары, BRK — стояночный тормоз.</p><p>На приборах высота указана в футах, на верхней панели — в метрах. По касанию карты можно сменить масштаб и ориентацию. Голубая линия показывает пройденный путь, розовая ведёт к аэропорту. Пунктир отмечает продолжение оси ВПП.</p><h3>Взлёт</h3><p>Слева передвиньте тягу до 100%. Следите за скоростью отрыва VR. Держите осевую педалями. Установите закрылки 1. На VR плавно потяните ручку вниз, поднимая нос до 8–10°. Резкое движение может привести к удару хвостом. Уберите шасси и закрылки после набора высоты.</p><h3>В воздухе</h3><p>Сдвигайте ручку в стороны для крена, вверх для снижения. Педали под ручкой меняют направление. В центре ручки работает автотриммер. Проведите по небу, чтобы осмотреться.</p><h3>Маршрут и посадка</h3><p>Кнопка «АП» включает автопилот. В режимах «Учебная» и «Пилот» он может вести весь маршрут. В режиме «Эксперт» взлетайте вручную. На снижении ниже 120 м управление переходит к вам. У некоторых заданий своя высота отключения. Ручное управление отключает его. Ускорение времени доступно во всех режимах. Перейти к заходу через паузу можно в свободном полёте. Выпустите шасси и закрылки, следите за глиссадой. Перед касанием уменьшите тягу, слегка приподнимите нос. Удерживайте направление педалями до остановки с зажатым тормозом. Оцениваются скорость в узлах, крен, снижение и положение относительно оси и порога ВПП.</p><h3>Клавиатура</h3><p>Стрелки — ручка, W и S — тяга, A и D — педали. G — шасси, F — закрылки, пробел — тормоз. C — камера, P — пауза. N — мини-карта, B — системы, M — автопилот.</p></div><button class="secondary" data-do="'+(flight?'pause':'settings')+'">Назад</button>',flight?'pause':'settings')
+ show('Управление','<div class="manual"><h3>Стоянка и связь</h3><p>Откройте «Связь» (R) и запросите руление. Закройте окно, установите тягу около 25%. Поворачивайте педалями или ручкой по жёлтой линии. На поворотах держите 6–10 узлов. Красная черта на карте отмечает место ожидания A1. Если занято, дождитесь разрешения диспетчера. На полосе выровняйтесь по осевой. АП умеет рулить и вести переговоры. В режиме «Эксперт» он отключится перед разбегом. Для возврата на перрон используйте «Связь».</p><p>За 35 км до прилёта можно запросить посадку. Ветер и положение других самолётов доступны в любой момент. Диспетчер и воздушное движение смоделированы игрой.</p><h3>Кабина</h3><p>Коснитесь экрана или стрелочного прибора, чтобы его увеличить. SYS или значок ползунков открывает системы самолёта. SPD, HDG и ALT позволяют задать скорость, курс и высоту в полёте. NAV возвращает автопилот на маршрут. FD включает директорные планки, LDG — посадочные фары, BRK — стояночный тормоз.</p><p>На приборах высота указана в футах, на верхней панели — в метрах. По касанию карты можно сменить масштаб и ориентацию. Голубая линия показывает пройденный путь, розовая ведёт к аэропорту. Пунктир отмечает продолжение оси ВПП.</p><h3>Взлёт</h3><p>Слева передвиньте тягу до 100%. Следите за скоростью отрыва VR. Держите осевую педалями. Установите закрылки 1. На VR плавно потяните ручку вниз, поднимая нос до 8–10°. Резкое движение может привести к удару хвостом. Уберите шасси и закрылки после набора высоты.</p><h3>В воздухе</h3><p>Сдвигайте ручку в стороны для крена, вверх для снижения. Педали под ручкой меняют направление. В центре ручки работает автотриммер. Проведите по небу, чтобы осмотреться.</p><h3>Маршрут и посадка</h3><p>Кнопка «АП» включает автопилот. В режимах «Учебная» и «Пилот» он может вести весь маршрут. В режиме «Эксперт» взлетайте вручную. На снижении ниже 120 м управление переходит к вам. У некоторых заданий своя высота отключения. Ручное управление отключает его. Ускорение времени доступно во всех режимах. Перейти к заходу через паузу можно в свободном полёте. Выпустите шасси и закрылки, следите за глиссадой. Перед касанием уменьшите тягу, слегка приподнимите нос. Удерживайте направление педалями до остановки с зажатым тормозом. Оцениваются скорость в узлах, крен, снижение и положение относительно оси и порога ВПП.</p><h3>Клавиатура</h3><p>Стрелки — ручка, W и S — тяга, A и D — педали. G — шасси, F — закрылки, пробел — тормоз. C — камера, P — пауза. N — мини-карта, B — системы, M — автопилот.</p></div><button class="secondary" data-do="'+(flight?'pause':'settings')+'">Назад</button>',flight?'pause':'settings')
 }
 function briefing(i){
  if(db&&available(profile,i))briefingCard(profile,i,lookup,pref.difficulty)
@@ -122,7 +133,8 @@ async function launch(approach=job.approach){
   const audio=flightAudio()
   show('Подготовка к полёту','<p>'+safe(job.route[leg])+' → '+safe(job.route[leg+1])+' · '+planes[job.plane].title+'</p><progress></progress>',null)
   const {createGame}=await import('./game')
-  flight=await createGame({pref,job,leg,airports:[...db.values()],a:lookup(job.route[leg]),b:lookup(job.route[leg+1]),audio,approach,onEnd:result,onPause:pause})
+  const googleKey=mapKey;mapKey=''
+  flight=await createGame({pref,job,googleKey,leg,airports:[...db.values()],a:lookup(job.route[leg]),b:lookup(job.route[leg+1]),audio,approach,onEnd:result,onPause:pause})
   $('#home').hidden=true;$('#game').hidden=false
   modal.close();flight.resume()
  }catch(err){
@@ -169,6 +181,20 @@ function browsePlane(i,forJob=null){
  storeMission=forJob
  aircraftCard(profile,i,forJob)
 }
+function openPromo(){
+ show('Промокод','<p>Бонус зачисляется на баланс один раз в этом браузере.</p><form id="promotion"><label class="find">'+ic('Ticket')+'<input id="promoCode" aria-label="Промокод" placeholder="Введите промокод" maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" required></label><p class="shortage" role="status"></p><button class="primary" type="submit">Активировать</button></form>')
+ $('#promotion').onsubmit=e=>{
+  e.preventDefault()
+  const {profile:next,error}=redeem(loadPilot(get('pilot',profile)),$('#promoCode').value)
+  if(error||!set('pilot',next)){
+   $('#promotion [role=status]').textContent=error||'Не удалось сохранить баланс на устройстве.'
+   return
+  }
+  profile=next;render()
+  show('Промокод активирован','<h3>+5 000 000 кредитов</h3><div class="quote">Баланс'+coins(profile.cash)+'</div><button class="primary" data-do="close">В ангар</button>')
+ }
+ $('#promoCode').focus()
+}
 function transaction(i,sell){
  const saved=loadPilot(get('pilot',profile)),next=trade(saved,i,sell)
  if(!next){profile=saved;render();browsePlane(i,storeMission);return}
@@ -193,11 +219,12 @@ document.addEventListener('click',e=>{
  const action=e.target.closest('[data-do]')?.dataset.do
  if(!action||starting)return
  const [cmd,x,y]=action.split(':'),i=+x
- if(!['settings','toggle','quality','difficulty'].includes(cmd))modal.classList.remove('options')
+ if(!['settings','toggle','quality','difficulty','spawn'].includes(cmd))modal.classList.remove('options')
  switch(cmd){
  case 'close':modal.close();break
  case 'tab':modal.close();tab=i;render();other.scrollTop=0;break
  case 'sound':pref.sound=!pref.sound;save();audioSettings(pref);header();break
+ case 'promo':openPromo();break
  case 'hangar':browsePlane(i,modal.open?storeMission:null);break
  case 'inspect':{
   const area=$('.hangarArt')
@@ -215,10 +242,24 @@ document.addEventListener('click',e=>{
  case 'nextJob':tab=1;home();other.scrollTop=0;briefing(currentJob(profile));break
  case 'prev':case 'next':case 'model':pref.plane=cmd==='model'?i:(pref.plane+(cmd==='prev'?planes.length-1:1))%planes.length;save();select();plan();break
  case 'settings':settings();break
+ case 'maps':maps();break
+ case 'mapsOff':mapKey='';settings();break
+ case 'mapsOn':{
+  const input=$('#mapsKey')
+  const key=input.value.trim()
+  if(!/^[a-zA-Z0-9_-]{20,160}$/.test(key)){
+   input.setCustomValidity('Введите ключ Map Tiles API.');input.reportValidity()
+   input.oninput=()=>input.setCustomValidity('')
+   break
+  }
+  mapKey=key;input.value='';settings();break
+ }
  case 'toggle':pref[x]=!pref[x];save();audioSettings(pref);settings();header();break
+ case 'startingPoint':show('Место старта',['Со стоянки · Руление и связь','Сразу на ВПП'].map((t,n)=>'<button class="row" data-do="choose:spawn:'+n+'">'+ic(n?'PlaneTakeoff':'ParkingCircle')+t+(pref.spawn===n?ic('Check'):'')+'</button>').join(''));break
+ case 'spawn':pref.spawn=i;save();plan();settings();break
  case 'difficulty':case 'quality':pref[cmd]=i;save();settings();break
  case 'help':help();break
- case 'about':show('FEDYA Flight Simulator','<p>Для установки откройте меню браузера на Android или «Поделиться» в Safari на iPhone и выберите «На экран Домой».</p><p>Игровая модель полёта с автотриммером. Не предназначена для реальной навигации и подготовки пилотов. Карта высот упрощена, здания сгенерированы. В кабинах работают основные приборы и режимы полёта. Часть оборудования показана для оформления. Знак ≈ означает условную полосу. Время в плане рассчитано по крейсерской скорости.</p><p>Версия 1.2 · Ангар и карьера</p><p>Данные — OurAirports, NASA Earth Observatory, Natural Earth, Terrain Tiles. <a href="./terrain.txt" target="_blank" rel="noopener">Источники рельефа</a>. Музыка — Controlled Descent. Изображения в меню — ImageGen. Модели — Blender.</p>','settings');break
+ case 'about':show('FEDYA Flight Simulator','<p>Для установки откройте меню браузера на Android или «Поделиться» в Safari на iPhone и выберите «На экран Домой».</p><p>Игровая модель полёта с автотриммером. Не предназначена для реальной навигации и подготовки пилотов. Карта высот упрощена, здания сгенерированы. В кабинах работают основные приборы и режимы полёта. Часть оборудования показана для оформления. Знак ≈ означает условную полосу. Время в плане рассчитано по крейсерской скорости.</p><p>Версия 1.3 · Аэропорты и диспетчер</p><p>Данные — OurAirports, NASA Earth Observatory, Natural Earth, Terrain Tiles. <a href="./terrain.txt" target="_blank" rel="noopener">Источники рельефа</a>. Музыка — Controlled Descent. Изображения в меню — ImageGen. Модели — Blender.</p>','settings');break
  case 'wx':case 'hour':choices(cmd);break
  case 'choose':pref[x]=+y;save();plan();modal.close();break
  case 'swap':pref.route.reverse();save();plan();break

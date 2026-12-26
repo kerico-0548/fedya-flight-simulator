@@ -115,7 +115,7 @@ void main(){
  vec3 col;
  float night=1.-smoothstep(.25,.55,day);
  vec3 glow=vec3(0.);
- float terrainTone=1.;
+
  if(h< -1.){
   col=water(p,h,d,view);
  }else{
@@ -132,7 +132,14 @@ void main(){
   float desert=smoothstep(.005,.147,realColor.r-realColor.g);
   float forest=smoothstep(.446,.565,f(p*.00082)+.085*(small-.5)+steep*.42);
   vec3 leaf=tiled(forestMap,st*.00149,1.-mixMap);
-  col=mix(base,leaf*(.8+.41*canopy),forest);
+  // Subtle variations in planting direction, tree crowns and shaded forest margins.
+  vec2 parcel=floor(st/vec2(217.,331.)+fieldShape*.64);
+  float crop=n(parcel+.5);
+  float rows=sin(dot(st,mix(vec2(.05,.81),vec2(.73,.18),step(.51,crop))));
+  base*=1.+(crop-.5)*.24+.043*rows*(1.-smoothstep(230.,1260.,d));
+  float rim=n((p+sun.xz*12.)*.045)-n((p-sun.xz*6.)*.045);
+  leaf*=.735+.50*canopy+.28*rim*(1.-smoothstep(450.,3400.,d));
+  col=mix(base,leaf,forest)*(1.-.33*forest*(1.-forest));
   float dry=f(p*.00049);
   vec3 sand=vec3(.81,.645,.454)*(.62+.66*dry+.22*(canopy-.42));
   col=mix(col,sand,desert);
@@ -151,12 +158,16 @@ void main(){
   float houses=n(floor(p/vec2(18.,13.))+.5);
   float urban=built*(1.-bare*.96)*(1.-snow*.6);
   col=mix(col,city,urban);
+  // Bleached gravel near sea level and warm highlights on west-facing rock.
+  float shore=(1.-smoothstep(-1.,1.15,h+small*.52))*(1.-urban);
+  col=mix(col,vec3(.69,.628,.51)*(.78+.36*fine),shore);
   col=mix(col,realColor*1.17,smoothstep(4600.,42000.,d)*.37);
   col=mix(col,water(p,-4.4,d,view)*vec3(.76,.961,.9),smoothstep(.15,.83,atlas.b));
   col=mix(col,vec3(.397,.382,.347),smoothstep(.121,.92,atlas.g));
   float direct=max(0.,dot(N,sun));
   float low=1.-smoothstep(.24,.74,sun.y);
-  float light=(.618+.743*direct)*mix(1.,shade,.557);
+  float light=(.618+.743*direct)*mix(1.,shade,.658);
+  col+=bare*vec3(.13,.071,.036)*direct*low*(1.-snow);
   col*=light*mix(vec3(.76,.838,1.10),vec3(1.17,1.025,.93),smoothstep(.007,.58,direct)*shade+.1*low);
   col*=1.+(.68*fine-.34)*(1.-smoothstep(185.,2430.,d));
   col+=vec3(.029,.019,.005)*smoothstep(.14,.66,low)*direct;

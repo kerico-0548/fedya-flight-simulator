@@ -65,7 +65,7 @@ export function voices(s){
  }
  function update(){
   if(!active)return
-  if(!welcome){welcome=true;if(s.ground&&!s.landed)speak('tower')}
+  if(!welcome&&s.ops.cleared){welcome=true;if(s.ground&&!s.landed)speak('tower')}
   if(s.end&&!s.end.ok&&/рельеф|вне полосы|Жёсткая|хвост|крыла|Шасси/.test(s.end.reason)&&!mayday){
    mayday=true;speak('mayday');return
   }

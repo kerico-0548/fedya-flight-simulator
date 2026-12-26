@@ -23,7 +23,7 @@ function pavement(rand){
   }
  },true)
 }
-function parked(root,rand,count){
+function parked(root,rand,count,path){
  const sets=new Map(),add=(type,x,y,z,w,h,d,color,spin=0,tilt=0)=>{
   if(!sets.has(type))sets.set(type,[])
   sets.get(type).push([x,y,z,w,h,d,color,spin,tilt])
@@ -36,7 +36,7 @@ function parked(root,rand,count){
  const planeWhite=0xf5f8ff
  for(let j=0;j<count;j++){
   const z=(j-(count-1)*.5)*95
-  if(j%5===3)continue
+  if(j%5===3||j===path?.gate)continue
   const x=202,color=paints[(rand()*paints.length)|0]
   add(body,x,4,z,1,1,1,planeWhite)
   add(fin,x-10.5,5,z,1,1,1,color)
@@ -66,22 +66,23 @@ function parked(root,rand,count){
   root.add(pool)
  }
 }
-export function apron(root,a,rand,hour,quality,box,lamp){
+export function apron(root,a,rand,hour,quality,box,lamp,path){
  const L=a.len,W=a.width,major=a.size!==2
  const stands=Math.max(2,Math.floor(L/165))
  const field=new T.Mesh(new T.PlaneGeometry(270,L*.71),new T.MeshStandardMaterial({map:pavement(rand),roughness:.82}))
  field.rotation.x=-Math.PI/2;field.position.set(260,.113,0)
  field.material.map.repeat.set(1.91,L*.71/190);root.add(field)
- if(major)parked(root,rand,stands)
+ if(major)parked(root,rand,stands,path)
  for(let j=0;j<stands;j++){
   const z=(j-(stands-1)*.5)*95
   for(let i=-5;i<=5;i++){
    box(271.9,z+i*7,.39,9,.45,0xb4bdcc,1)
   }
   box(276,z,3,1.15,87,0x42627f,3.5)
+  if(j===path?.gate)continue
   box(257,z+7,31,.36,9,0xcfd4d9,9.3)
   for(let i=0;i<3;i++)box(239+i*5,z+12,3,1.5,1.7,i===0?0xf9a719:0xd9d8d1)
-  if(j%2===0&&major){
+  if(j%2===0&&major&&Math.abs(z+41-(path?.z??Infinity))>55){
    box(154,z+41,.5,20,.5,0x787777)
    box(154,z+41,6,.45,1.3,0x454549,20)
    for(let k=-2;k<=2;k++)lamp(154+k,z+41,0xffe6bc,20,.46)

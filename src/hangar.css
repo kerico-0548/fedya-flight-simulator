@@ -1,3 +1,7 @@
+.promo{display:flex;align-items:center;gap:9px;padding:10px 14px;border:var(--edge);background:#193149;border-radius:13px;font-size:14px;color:#91e7ff;margin:0 0 16px}
+.promo svg:last-child{margin-left:9px}
+@media(max-width:365px){#home:not(.sub) .brand div{display:none}}
+@media(max-width:430px){.details .spawn{font-size:11px;gap:3px}.details .trip{gap:4px}.details button:first-child{min-width:0}}
 .coins,.balance,.owned,.inspect,.missionTop span,.nextJob,.fleetTitle,.planeInfo,.missionTop,.briefReward,.quote,.specs,.landingReport{display:flex;align-items:center}
 .coins,.owned{gap:6px;color:#ffdc89;font-weight:760;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
 .owned{color:#96f4d0}
