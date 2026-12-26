@@ -23,7 +23,7 @@ export async function layers(){
  return function raster(c,pos,size,nav=false){
   const W=c.canvas.width,scale=W/size*111195,ratio=Math.max(.02,Math.cos(pos.lat*rad))
   const dy=W/scale/2,dx=dy/ratio
-  const paths=[new Path2D(),new Path2D(),new Path2D()],seen=new Set()
+  const paths=[new Path2D(),new Path2D(),new Path2D(),new Path2D()],seen=new Set()
   for(let j=Math.floor((pos.lat-dy)/3);j<=Math.floor((pos.lat+dy)/3);j++){
    for(let i=Math.floor((pos.lon-dx)/3);i<=Math.floor((pos.lon+dx)/3);i++){
     const items=grid.get(bucket(i,j))
@@ -39,7 +39,7 @@ export async function layers(){
       if(k===0)path.moveTo(W/2+x*scale*ratio,W/2+y*scale)
       else path.lineTo(W/2+x*scale*ratio,W/2+y*scale)
      }
-     if(!obj.type)path.closePath()
+     if(!obj.type||obj.type===3)path.closePath()
     }
    }
   }
@@ -47,6 +47,8 @@ export async function layers(){
   c.lineJoin='round';c.lineCap='round'
   c.fillStyle=nav?'#8f98856e':'#ff0000'
   c.fill(paths[0])
+  c.fillStyle=nav?'#24648a':'#0000ff'
+  c.fill(paths[3])
   c.lineWidth=nav?1.7:Math.max(1.7,85*W/size)
   c.strokeStyle=nav?'#4587b6':'#0000ff';c.stroke(paths[1])
   c.lineWidth=nav?(size>500000?.55:1.04):Math.max(1.09,36*W/size)

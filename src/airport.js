@@ -51,7 +51,7 @@ function makeBatch(root,instances,geometry,mat){
  })
  root.add(batch)
 }
-export function airfield(scene,a,hour,quality,weather){
+export function airfield(scene,a,hour,quality,weather,trees=true){
  const rand=random((a.lat*1e5)|0)
  const root=new T.Group();scene.add(root)
  root.rotation.y=-a.axis*rad
@@ -116,7 +116,7 @@ export function airfield(scene,a,hour,quality,weather){
  const update=apron(root,a,rand,hour,quality,box,lamp)
  makeBatch(root,blocks,new T.BoxGeometry(),new T.MeshLambertMaterial())
  makeBatch(root,lamps,new T.SphereGeometry(1,5,4),new T.MeshBasicMaterial({fog:false}))
- woodland(root,leaves)
+ if(trees)woodland(root,leaves)
  return state=>{
   const d=local(state.pos,a)
   root.visible=Math.hypot(d.x,d.z)<29000

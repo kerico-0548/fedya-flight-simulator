@@ -1,5 +1,5 @@
-import {Plane,PlaneTakeoff,PlaneLanding,Volume2,VolumeX,Settings,ChevronLeft,ChevronRight,ChevronDown,ArrowRight,ArrowLeftRight,Plus,Clock3,Route,Sun,Sunrise,Sunset,Moon,Cloud,CloudRain,Wind,BriefcaseBusiness,Target,Globe2,X,Search,Check,Trash2,Play,Pause,Camera,FastForward,SlidersHorizontal,Map,RotateCcw,House,Medal,Trophy,Star,Info,CircleHelp,Disc3,Navigation,ChevronsUp,Maximize2,Minimize2,BookOpen,Gamepad2,MoveHorizontal} from 'lucide'
-const icons={Plane,PlaneTakeoff,PlaneLanding,Volume2,VolumeX,Settings,ChevronLeft,ChevronRight,ChevronDown,ArrowRight,ArrowLeftRight,Plus,Clock3,Route,Sun,Sunrise,Sunset,Moon,Cloud,CloudRain,Wind,BriefcaseBusiness,Target,Globe2,X,Search,Check,Trash2,Play,Pause,Camera,FastForward,SlidersHorizontal,Map,RotateCcw,House,Medal,Trophy,Star,Info,CircleHelp,Disc3,Navigation,ChevronsUp,Maximize2,Minimize2,BookOpen,Gamepad2,MoveHorizontal}
+import {Coins,ShoppingBag,Warehouse,LockKeyhole,ShoppingCart,Box,Plane,PlaneTakeoff,PlaneLanding,Volume2,VolumeX,Settings,ChevronLeft,ChevronRight,ChevronDown,ArrowRight,ArrowLeftRight,Plus,Clock3,Route,Sun,Sunrise,Sunset,Moon,Cloud,CloudRain,Wind,BriefcaseBusiness,Target,Globe2,X,Search,Check,Trash2,Play,Pause,Camera,FastForward,SlidersHorizontal,Map,RotateCcw,House,Medal,Trophy,Star,Info,CircleHelp,Disc3,Navigation,ChevronsUp,Maximize2,Minimize2,BookOpen,Gamepad2,MoveHorizontal} from 'lucide'
+const icons={Coins,ShoppingBag,Warehouse,LockKeyhole,ShoppingCart,Box,Plane,PlaneTakeoff,PlaneLanding,Volume2,VolumeX,Settings,ChevronLeft,ChevronRight,ChevronDown,ArrowRight,ArrowLeftRight,Plus,Clock3,Route,Sun,Sunrise,Sunset,Moon,Cloud,CloudRain,Wind,BriefcaseBusiness,Target,Globe2,X,Search,Check,Trash2,Play,Pause,Camera,FastForward,SlidersHorizontal,Map,RotateCcw,House,Medal,Trophy,Star,Info,CircleHelp,Disc3,Navigation,ChevronsUp,Maximize2,Minimize2,BookOpen,Gamepad2,MoveHorizontal}
 export const $=s=>document.querySelector(s)
 export const safe=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export function ic(name,size=20){
@@ -22,4 +22,4 @@ export function notify(msg){
 }
 export const num=n=>Math.round(n).toLocaleString('ru-RU')
 export const get=(k,fallback)=>{try{return JSON.parse(localStorage['fedya-'+k])??fallback}catch{return fallback}}
-export const set=(k,v)=>{try{localStorage['fedya-'+k]=JSON.stringify(v)}catch{notify('На этом устройстве прогресс не сохраняется')}}
+export const set=(k,v)=>{try{localStorage['fedya-'+k]=JSON.stringify(v);return true}catch{notify('На этом устройстве прогресс не сохраняется');return false}}

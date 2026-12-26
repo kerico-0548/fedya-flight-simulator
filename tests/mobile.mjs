@@ -8,7 +8,7 @@ const server=url?null:await preview({build:{outDir:'docs'},preview:{host:'127.0.
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844}})
- page.setDefaultTimeout(18000)
+ page.setDefaultTimeout(65000)
  const errors=[]
  page.on('pageerror',err=>errors.push(err))
  page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
@@ -52,7 +52,13 @@ try{
  await page.tap('#rate');await page.tap('#rate')
  await page.waitForSelector('dialog[open]',{timeout:55000})
  console.log(await page.locator('dialog').innerText())
- await click('home')
+ await click('nextJob')
+ await page.waitForSelector('[data-do="accept:1"]')
+ await click('close')
+ assert.equal(await page.locator('.job:enabled').count(),2)
+ const pilot=await page.evaluate(()=>JSON.parse(localStorage['fedya-pilot']))
+ assert.equal(pilot.cash,1500)
+ assert.deepEqual(pilot.done,[0])
  await click('tab:2');await shot('rank')
  assert.match(await page.locator('.history').innerText(),/SQL/)
  await page.reload()

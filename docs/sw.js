@@ -1,6 +1,6 @@
 
-const cacheName='fedya-flight-1798286433224'
-const files=["./airports.json","./app.webmanifest","./cities.json","./earth.bin","./globe.webp","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./layers.bin","./licenses.txt","./mark.svg","./art/0.webp","./art/1.webp","./art/2.webp","./assets/chart-6Uvbp7nP.js","./assets/earth-BUU1EDQr.js","./assets/game-BJaAm-bq.css","./assets/game-BLS53XlI.js","./assets/index-Dg53Ba2-.css","./assets/index-DvOm7Ce2.js","./assets/inter-cyrillic-ext-wght-normal-BG0jYTdU.woff2","./assets/inter-cyrillic-wght-normal-D0yUc97B.woff2","./assets/inter-extra-wght-normal-CwWlnjR_.woff2","./assets/inter-greek-ext-wght-normal-C3crNfvN.woff2","./assets/inter-greek-wght-normal-BtSaepdR.woff2","./assets/inter-latin-ext-wght-normal-DZcvxkTI.woff2","./assets/inter-latin-wght-normal-CPo4TwZS.woff2","./assets/inter-vietnamese-wght-normal-DKY3fCyw.woff2","./assets/manrope-cyrillic-wght-normal-CxyjsQmI.woff2","./assets/manrope-extra-wght-normal-3zZWPSWo.woff2","./assets/manrope-greek-wght-normal-v5EedjdI.woff2","./assets/manrope-latin-ext-wght-normal-pZew50i2.woff2","./assets/manrope-latin-wght-normal-DJf-PKTH.woff2","./assets/manrope-vietnamese-wght-normal-DbIfQeFN.woff2","./model/0.glb","./model/1.glb","./model/2.glb","./model/deck0.bin","./model/deck1.bin","./model/deck2.bin"]
+const cacheName='fedya-flight-1798288798209'
+const files=["./airports.json","./app.webmanifest","./cities.json","./earth.bin","./globe.webp","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./layers.bin","./licenses.txt","./mark.svg","./relief.bin","./terrain.txt","./art/0.webp","./art/1.webp","./art/2.webp","./art/3.webp","./art/4.webp","./art/5.webp","./art/6.webp","./art/7.webp","./assets/chart-DX5R3n3U.js","./assets/earth-C4kfAMh4.js","./assets/game-BHMhoJYJ.js","./assets/game-C6l5epcj.css","./assets/GLTFLoader-bI8ttPUo.js","./assets/index-4Jqg6aJQ.js","./assets/index-CCrw3Knm.css","./assets/inter-cyrillic-ext-wght-normal-BG0jYTdU.woff2","./assets/inter-cyrillic-wght-normal-D0yUc97B.woff2","./assets/inter-extra-wght-normal-CwWlnjR_.woff2","./assets/inter-greek-ext-wght-normal-C3crNfvN.woff2","./assets/inter-greek-wght-normal-BtSaepdR.woff2","./assets/inter-latin-ext-wght-normal-DZcvxkTI.woff2","./assets/inter-latin-wght-normal-CPo4TwZS.woff2","./assets/inter-vietnamese-wght-normal-DKY3fCyw.woff2","./assets/manrope-cyrillic-wght-normal-CxyjsQmI.woff2","./assets/manrope-extra-wght-normal-3zZWPSWo.woff2","./assets/manrope-greek-wght-normal-v5EedjdI.woff2","./assets/manrope-latin-ext-wght-normal-pZew50i2.woff2","./assets/manrope-latin-wght-normal-DJf-PKTH.woff2","./assets/manrope-vietnamese-wght-normal-DbIfQeFN.woff2","./assets/showroom-DsRKJ76g.js","./audio/mayday.mp3","./audio/menu.mp3","./audio/terrain.mp3","./audio/tower.mp3","./model/0.glb","./model/1.glb","./model/2.glb","./model/3.glb","./model/4.glb","./model/5.glb","./model/6.glb","./model/7.glb","./model/deck0.bin","./model/deck1.bin","./model/deck2.bin","./model/deck3.bin","./model/deck4.bin","./model/deck5.bin","./model/deck6.bin","./model/deck7.bin","./terrain/alpine.webp","./terrain/canopy.webp","./terrain/district.webp","./terrain/pastures.webp"]
 self.addEventListener('install',event=>{
  event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))
 })
@@ -14,6 +14,23 @@ self.addEventListener('fetch',event=>{
   if(req.mode==='navigate'){
    try{return await fetch(req)}catch{return cache.match('./index.html')}
   }
-  return (await cache.match(req,{ignoreVary:true}))||fetch(req)
+  const hit=await cache.match(req,{ignoreVary:true})
+  if(!hit)return fetch(req)
+  const range=req.headers.get('range')
+  if(range&&req.url.endsWith('.mp3')){
+   const m=/^bytes=([0-9]*)-([0-9]*)$/i.exec(range)
+   if(m){
+    const body=await hit.blob()
+    const n=body.size
+    const a=m[1]?Number(m[1]):Math.max(0,n-Number(m[2]))
+    const b=m[1]&&m[2]?Math.min(n-1,Number(m[2])):n-1
+    if(a>b||a>=n)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+n}})
+    return new Response(body.slice(a,b+1,'audio/mpeg'),{status:206,headers:{
+     'Content-Type':'audio/mpeg','Content-Length':String(b-a+1),
+     'Accept-Ranges':'bytes','Content-Range':'bytes '+a+'-'+b+'/'+n
+    }})
+   }
+  }
+  return hit
  }))
 })

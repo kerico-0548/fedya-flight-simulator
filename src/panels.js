@@ -7,7 +7,7 @@ export function panels(host,s,nav,manual,toggle,job){
  const pop=host.querySelector('#avionics'),mini=host.querySelector('#mini canvas')
  const $=q=>pop.querySelector(q)
  let screen='',last=-200,holdTimer,holdStart
- const ends={hdg:[0,359,5],ias:[s.p.ref,s.p.gear?330:125,5],alt:[-1000,s.p.gear?39000:13000,500],trim:[-8,8,.5]}
+ const ends={hdg:[0,359,5],ias:[s.p.ref,s.p.fighter?610:s.p.gear?330:125,5],alt:[-1000,s.p.gear?39000:13000,500],trim:[-8,8,.5]}
  function actual(k){
   if(k==='trim')return s.trim
   return s.hold[k]??Math.round(({ias:s.ias,hdg:s.hdg,alt:s.alt*3.28084})[k])
@@ -19,6 +19,7 @@ export function panels(host,s,nav,manual,toggle,job){
   if(!s.engine){notify('Сначала запустите двигатель');return}
   if(s.ground){notify('Выбор режима доступен в воздухе');return}
   if(!s.auto)toggle()
+  if(!s.auto)return
   if(k==='hdg')next=(next+360)%360
   if(k==='alt'&&s.hold.alt===null)next=Math.round(next/step)*step
   s.hold[k]=clamp(next,min,max);s.stage='cruise'
@@ -34,6 +35,7 @@ export function panels(host,s,nav,manual,toggle,job){
    if(!s.engine)return notify('Запустите двигатель')
    s.hold={hdg:null,alt:null,ias:null}
    if(!s.auto)toggle()
+  if(!s.auto)return
    notify('Автопилот · Маршрут')
   }else if(k==='park'){
    if(!s.ground||s.speed>1)return notify('Только после остановки')

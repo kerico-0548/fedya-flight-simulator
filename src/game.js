@@ -7,20 +7,22 @@ import './game.css'
 import './deck.css'
 import {geography,navigation} from './navigation'
 import {panels} from './panels'
+import {voices} from './audio'
 export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd,onPause}){
  const host=$('#game'),plane=planes[job.plane]
  const [earth,geo]=await Promise.all([globe(),geography()])
- const state=new Flight(plane,a,b,job.wx,terrain(earth,a,b))
+ const state=new Flight(plane,a,b,job.wx,terrain(earth,a,b),pref.difficulty,job.manualHeight)
  const nav=navigation(state,earth,geo,airports)
  if(approach){state.final();state.trim=-3}
  state.flown=0
+ const radio=voices(state)
  const cell=(title,id,sub)=>'<div class="readout"><label>'+title+'</label><b id="'+id+'"></b><span id="'+id+'Sub">'+sub+'</span></div>'
  host.innerHTML='<canvas id="overlay"></canvas><div class="bar">'+btn('pause','Pause','Пауза')+'<button id="ap">АП</button><button id="rate">×1</button><button class="path" data-do="pause">'+safe(a.code)+ic('ArrowRight',14)+safe(b.code)+'</button><button id="skip" title="Перейти к посадке" aria-label="Перейти к посадке">'+ic('PlaneLanding')+'</button><button id="systems" aria-label="Системы самолёта">'+ic('SlidersHorizontal')+'</button><button id="cam" aria-label="Сменить камеру">'+ic('Camera')+'</button></div>'+
- '<div class="meters">'+cell('Скорость','speed','уз')+cell('Курс','heading','')+cell('Высота','alt','м')+'</div><div id="advice"></div>'+
+ '<div class="meters">'+cell('Скорость','speed','уз')+cell('Курс','heading','')+cell('Высота','alt','м')+'</div><div id="advice"></div><div id="approach" hidden></div>'+
  '<div class="controls"><div id="power"><span>Тяга</span><div class="rail"><i></i><b></b></div><strong>0%</strong></div><div id="switches"><button id="gear">'+ic('Disc3')+'Шасси</button><button id="flap">'+ic('ChevronsUp')+'Закр. 1</button><button id="brake">Тормоз</button></div><div class="steer"><div id="stick"><i></i></div><div id="rudder"><i></i></div></div></div>'
  host.insertAdjacentHTML('beforeend','<button id="mini" aria-label="Открыть мини-карту"><canvas width="260" height="260"></canvas><span></span></button><button id="mapKey" aria-label="Карта полёта">'+ic('Map')+'</button><section id="avionics" hidden></section>')
  let popup
- const view=await makeView(host,state,job,pref.quality,geo,nav,k=>popup.action(k),get('camera',1))
+ const view=await makeView(host,state,{...pref,...job},pref.quality,geo,nav,k=>popup.action(k),get('camera',1))
  const sound=audio&&pref.sound?engine(audio,plane.gear):null
  const ac=new AbortController()
  const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:ac.signal})
@@ -31,6 +33,7 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
  const manual=()=>{if(state.auto){state.auto=false;setRate(1);state.brake=false;state.hold={hdg:null,ias:null,alt:null};state.trim=state.stage==='final'?-3:0}}
  function toggle(){
   if(state.auto){manual();notify('Ручное управление');return}
+  if(state.handover)return notify(state.ground?'Режим «Эксперт» · Взлетите вручную':'Ручной заход ниже '+state.manualHeight+' м')
   if(!state.engine)return notify('Запустите двигатель в разделе «Системы»')
   state.auto=true;state.trim=0;state.spoilers=false;state.parking=false
   state.hold={hdg:null,alt:null,ias:null}
@@ -50,7 +53,8 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   const mode=view.camera();set('camera',mode)
   notify(['Вид сзади','Из кабины','Левое крыло'][mode])
  }
- $('#skip').onclick=()=>{if(!state.landed){final();notify('Заход на ВПП '+state.to.rwy)}}
+ $('#skip').hidden=job.mission!==undefined
+ $('#skip').onclick=()=>{if(job.mission===undefined&&!state.landed){final();notify('Заход на ВПП '+state.to.rwy)}}
  if(!plane.gear){gear.disabled=true;gear.title='Неубираемые шасси'}
  gear.onclick=()=>{if(!state.ground&&plane.gear){manual();state.gear=!state.gear}}
  flap.onclick=()=>{manual();state.flaps=(state.flaps+1)%3}
@@ -68,7 +72,7 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
  drag(stick,e=>{
   manual()
   const x=(fraction(e,stick)-.5)*2,y=(fraction(e,stick,'y')-.5)*2
-  state.trim=0;const d=Math.max(1,Math.hypot(x,y))
+  const d=Math.max(1,Math.hypot(x,y))
   state.stickX=x/d;state.stickY=(pref.invert?-y:y)/d
  },()=>{state.stickX=state.stickY=0})
  drag(rudder,e=>{manual();state.rudder=fraction(e,rudder)*2-1},()=>state.rudder=0)
@@ -89,7 +93,7 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   if(e.code==='Escape'&&popup.open){e.preventDefault();popup.close();return}
   if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();onPause();return}
   if(['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code)||e.code.startsWith('Arrow')){
-   e.preventDefault();manual();if(e.code.startsWith("Arrow"))state.trim=0;keys[e.code]=true;keyControl()
+   e.preventDefault();manual();keys[e.code]=true;keyControl()
   }
   if(!e.repeat)({KeyC:$('#cam'),KeyG:gear,KeyF:flap,KeyM:ap,KeyN:$('#mini'),KeyB:$('#systems')})[e.code]?.click()
  })
@@ -104,8 +108,18 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   const bearing=angle(s.course-s.hdg)
   course.textContent=(bearing< -4?'‹ ':'')+dir(s.course)+(bearing>4?' ›':'')+' · '+km(s.dist)
   vsi.textContent=(s.vs>0?'+':'')+s.vs.toFixed(1)+' м/с'
-  tips.textContent=pref.hints||s.stalled?(s.auto?'АП · '+(s.ground?s.landed?'Торможение':'Взлёт':s.stage==='final'?'Заход на ВПП '+s.to.rwy:Object.values(s.hold).some(v=>v!==null)?'Заданный режим':'По маршруту в '+b.code):s.info):''
-  tips.classList.toggle('warn',s.stalled)
+  const distanceToStrip=s.alt-s.to.elev
+  const impending=s.manualHeight&&s.auto&&s.stage==='final'&&distanceToStrip<s.manualHeight+64
+  tips.textContent=impending?'Примите управление · АП до '+s.manualHeight+' м':pref.hints||s.stalled?(s.auto?'АП · '+(s.ground?s.landed?'Торможение':'Взлёт':s.stage==='final'?'Заход на ВПП '+s.to.rwy:Object.values(s.hold).some(v=>v!==null)?'Заданный режим':'По маршруту в '+b.code):s.info):''
+  tips.classList.toggle('warn',s.stalled||!!impending)
+  $('#speedSub').textContent=s.phase||'уз'
+  const landing=!s.ground&&s.remaining<5400&&s.remaining> -s.to.len&&Math.abs(s.rel.x)<500
+  const ref=$('#approach')
+  ref.hidden=!landing
+  if(landing){
+   const target=s.glide-s.alt
+   ref.innerHTML='<span>'+Math.round(Math.max(0,distanceToStrip))+' м над ВПП</span><span class="'+(Math.abs(s.rel.x)>s.to.width*.3?'off':'')+'">Ось '+(s.rel.x>1?'← ':s.rel.x< -1?'→ ':'')+Math.round(Math.abs(s.rel.x))+' м</span><span class="'+(Math.abs(target)>14?'off':'')+'">Глисс. '+(target>3?'↑ ':target< -3?'↓ ':'')+Math.round(Math.abs(target))+' м</span>'
+  }
   const pct=Math.round(s.throttle*100)+'%'
   throttle.textContent=pct;level.style.height=pct;knob.style.bottom=pct
   gear.classList.toggle('lit',s.gear);flap.classList.toggle('lit',s.flaps>0)
@@ -125,10 +139,16 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
   while(acc>=1/60&&i++<2400&&!state.end){
    state.step(1/60)
    state.flown+=state.gs/60;acc-=1/60
+   if(state.auto&&state.manualHeight&&state.stage==='final'&&state.alt-state.to.elev<=state.manualHeight+75&&rate>1){setRate(1);acc=0}
+   if(state.handoff){
+    state.handoff=false;setRate(1);acc=0
+    notify('Автопилот отключён · Управляйте вручную')
+   }
    if(!state.auto&&rate>4)setRate(1)
    if(state.auto&&state.stage==='final'&&rate>16){setRate(16);acc=0}
    if(state.landed&&rate>4){setRate(4);acc=0}
   }
+  radio.update()
   nav.draw(state,now)
   view.draw(state,dt)
   popup.draw(now)
@@ -138,19 +158,20 @@ export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd
  }
  function pause(){
   popup.close();running=false;cancelAnimationFrame(request)
-  keys={};keyControl();sound?.mute()
+  keys={};keyControl();sound?.mute();radio.pause()
  }
  function resume(){
   if(running)return
+  radio.resume()
   running=true;last=performance.now();acc=0
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   request=requestAnimationFrame(loop)
  }
  function final(){
-  nav.reset();state.final();setRate(1);acc=0
+  radio.skip();nav.reset();state.final();setRate(1);acc=0
   if(!state.auto)state.trim=-3
  }
- return {state,final,pause,resume,dispose(){pause();ac.abort();view.dispose();sound?.dispose();$('#notice').classList.remove('visible')}}
+ return {state,final,pause,resume,dispose(){pause();radio.dispose();ac.abort();view.dispose();sound?.dispose();$('#notice').classList.remove('visible')}}
 }
 function engine(a,jet){
  const gain=a.createGain(),filter=a.createBiquadFilter(),noise=a.createBufferSource(),rotor=a.createOscillator(),v=a.createGain()

@@ -1,4 +1,4 @@
-"""Three independent flight decks. Blender 5.x, metres, looking down +Y."""
+"""Fleet instrument panels. Blender 5.x, metres, looking down +Y."""
 import bpy, bmesh, math, gzip
 from mathutils import Vector
 from pathlib import Path
@@ -65,8 +65,8 @@ def knob(x,y,z,r=.041,base=alloy):
 def make(kind,name):
     global current,parts,base
     current='Shell';parts={}
-    base=material('Panel '+name,['4e6072','303337','8a8374'][kind])
-    trim=[frame,brass,ivory][kind]
+    base=material('Panel '+name,['4e6072','303337','8a8374','72594c','435362','53667b','23292f','3c6068'][kind])
+    trim=[frame,brass,ivory,brass,frame,frame,alloy,ivory][kind]
     # Dash, lower consoles and non-reflective padded glare shield
     box(0,-1.535,2.29,7,3.04,.39,base,.027)
     box(0,-1.51,2.06,5.9,1.10,.28,grey,.03)
@@ -98,11 +98,24 @@ def make(kind,name):
         for i in range(5):knob(s*(.47+i*.135),-1.19,1.81,.039,red if (s==1 and i==4) else grey)
         for i in range(8):box(s*(.456+i*.089),-1.393,1.8,.062,.105,.108,rim,.008)
     if kind!=2:
-        # Windscreen centre post is to the right of the pilot
-        panel((1.13,.052,2.77),(1.485,2.04,1.94),.106,.108,rim,.014)
-        panel((1.14,.055,2.72),(1.5,2.04,1.88),.062,.085,base,.012)
-        panel((1.17,.094,2.69),(.31,.15,2.71),.013,.018,rim,.003)
-        panel((.06,.116,2.7),(.93,.15,2.702),.018,.016,shadow,.003)
+        if kind>=6:
+            # One-piece fighter canopy arch and frame of the combiner glass
+            for j in range(28):
+                def bow(k):return (1.69*cos(k*pi/28),.035+1.452*sin(k*pi/28),2.71-.189*sin(k*pi/28))
+                panel(bow(j),bow(j+1),.093,.165,rim,.011)
+                if j%2==0:
+                    x,y,z=bow(j);screw(x,y,z-.087)
+            for s in [-1,1]:
+                panel((s*.48,.019,2.426),(s*.395,.546,2.584),.027,.058,rim,.003)
+                panel((s*.341,.05,2.26),(s*.489,.341,2.48),.035,.051,grey,.006)
+                for k in range(6):box(s*(1.412+k*.059),.044,2.175,.039,.037,.122,brass if k%2 else grey,.005)
+        else:
+            # Windscreen centre post is to the right of the pilot.
+            r=.87 if kind==3 else 1.105 if kind==4 else 1.13
+            panel((r,.052,2.77),(1.485,2.04,1.94),.148 if kind==3 else .106,.108,rim,.014)
+            panel((r+.01,.055,2.72),(1.5,2.04,1.88),.062,.085,base,.012)
+            panel((r+.04,.094,2.69),(.31,.15,2.71),.013,.018,rim,.003)
+            panel((.06,.116,2.7),(.93,.15,2.702),.018,.016,shadow,.003)
         inset(-.771,-.557,.666,.616)
         inset(.0,-.557,.666,.616)
         inset(.771,-.557,.666,.616)
@@ -142,15 +155,17 @@ def make(kind,name):
         for y in [-.067,-.17]:screw(x,y,1.94)
     # Lower centre pedestal and thrust levers
     box(0,-1.52,1.95,.62,1.12,.27,rim,.03)
-    for s in [-1,1]:
-        x=s*.083
+    n=4 if 3<=kind<=5 else 1 if kind in (6,2) else 2
+    for j in range(n):
+        s=-1 if j<n/2 else 1
+        x=(j-(n-1)*.5)*(.129 if n==4 else .166)
         box(x,-1.278,1.818,.113,.478,.093,shadow,.011)
-        for i in range(11):box(s*.183,-1.089-i*.038,1.771,.04 if i%5==0 else .024,.006,.007,ivory,0)
+        for i in range(11):box(x+.064,-1.089-i*.038,1.771,.04 if i%5==0 else .024,.006,.007,ivory,0)
         current='Throttle'
         box(x,-1.29,1.689,.027,.063,.21,alloy,.01)
-        box(x,-1.295,1.56,.142,.077,.124,rim,.018)
+        box(x,-1.295,1.56,.117,.077,.124,rim,.018)
         current='Shell'
-    if kind!=0:
+    if kind in (1,2,3):
         current='Yoke'
         # Pivot at the origin, positioned in the runtime and saved scene
         box(0,0,0,.26,.09,.13,rubber,.023)
@@ -186,5 +201,5 @@ def make(kind,name):
     (out/'public/model'/f'deck{kind}.bin').write_bytes(gzip.compress(source.read_bytes(),mtime=0))
     for ob in coll.objects:
         ob.select_set(False);ob.location.x+=(kind-1)*7.5
-for i,name in enumerate(['A320neo','G650','C172']):make(i,name)
+for i,name in enumerate(['A320neo','G650','C172','B748','A388','A346','F16C','Su35']):make(i,name)
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'Cockpits.blend'),compress=True)

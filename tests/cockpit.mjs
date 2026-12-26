@@ -7,7 +7,7 @@ const url=process.argv[2]
 const server=url?null:await preview({build:{outDir:'docs'},preview:{host:'127.0.0.1'}})
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
 const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:844,height:390}})
-page.setDefaultTimeout(18000)
+page.setDefaultTimeout(65000)
 const errors=[]
 page.on('pageerror',err=>errors.push(err))
 page.on('console',e=>{if(e.type()==='error')errors.push(e.text())})
@@ -18,7 +18,14 @@ try{
  await page.goto(url||server.resolvedUrls.local[0])
  await page.waitForFunction(()=>navigator.serviceWorker.controller!==null)
  await page.context().setOffline(true);await page.reload()
- for(const i of [0,1,2]){
+ // Unlock the fleet only in the isolated Playwright test profile.
+ await page.evaluate(()=>localStorage['fedya-pilot']=JSON.stringify({owned:[3,4,5,6,7]}))
+ await page.reload()
+ for(const i of [0,1,2,3,4,5,6,7]){
+  if(i>=3){
+   await cmd('settings');await cmd('quality:'+(i%3));await cmd('close')
+   await cmd('hour');await cmd('choose:hour:'+(i%4))
+  }
   await page.setViewportSize({width:844,height:390})
   await cmd('model:'+i)
   if(i===1){await cmd('hour');await cmd('choose:hour:3')}

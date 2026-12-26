@@ -17,7 +17,24 @@ self.addEventListener('fetch',event=>{
   if(req.mode==='navigate'){
    try{return await fetch(req)}catch{return cache.match('./index.html')}
   }
-  return (await cache.match(req,{ignoreVary:true}))||fetch(req)
+  const hit=await cache.match(req,{ignoreVary:true})
+  if(!hit)return fetch(req)
+  const range=req.headers.get('range')
+  if(range&&req.url.endsWith('.mp3')){
+   const m=/^bytes=([0-9]*)-([0-9]*)$/i.exec(range)
+   if(m){
+    const body=await hit.blob()
+    const n=body.size
+    const a=m[1]?Number(m[1]):Math.max(0,n-Number(m[2]))
+    const b=m[1]&&m[2]?Math.min(n-1,Number(m[2])):n-1
+    if(a>b||a>=n)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+n}})
+    return new Response(body.slice(a,b+1,'audio/mpeg'),{status:206,headers:{
+     'Content-Type':'audio/mpeg','Content-Length':String(b-a+1),
+     'Accept-Ranges':'bytes','Content-Range':'bytes '+a+'-'+b+'/'+n
+    }})
+   }
+  }
+  return hit
  }))
 })
 `

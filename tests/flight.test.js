@@ -5,8 +5,10 @@ import {readFileSync} from 'node:fs'
 import {planes,airport,jobs,distance,bearing,move,search} from '../src/data.js'
 import {Flight} from '../src/physics.js'
 import {terrain} from '../src/earth.js'
+import {unpack} from '../src/relief.js'
 
 const world=gunzipSync(readFileSync('public/earth.bin'))
+world.region=unpack(readFileSync('public/relief.bin'))
 const db=new Map(JSON.parse(readFileSync('public/airports.json')).map(a=>[a[0],airport(a)]))
 const create=(i,x,y,w)=>new Flight(planes[i],db.get(x),db.get(y),w,terrain(world,db.get(x),db.get(y)))
 test('Каталог и поиск на двух языках',()=>{

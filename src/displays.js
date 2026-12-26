@@ -113,24 +113,32 @@ function needle(c,angle,len,color,w=6){
 export function engines(c,s,kind){
  const {line,text,box,circle}=ink(c)
  const col=kind===1?'#52e3ff':green
+ const count=s.p.engines??2
  box(0,0,500,500,dark)
- text(kind===1?'ENGINE   /   SYS':'ENG   1          ENG   2',250,34,22,white)
- for(let i=0;i<2;i++){
-  const x=127+i*246,eng=s.engine
+ text(count===4?'ENGINES   /   N1   /   EGT':count===1?'F-16C   /   ENGINE':kind===1?'ENGINE   /   SYS':'ENG   1          ENG   2',250,34,22,white)
+ for(let i=0;i<count;i++){
+  const x=500*(i+.5)/count,eng=s.engine
+  if(count===4)text(i+1,x,63,18,cyan)
   for(let j=0;j<2;j++){
    const y=128+j*140,ratio=eng?(j?.34+.59*s.rpm:.22+.77*s.rpm):s.rpm*.75
    const value=j?round(820*ratio):Number(ratio*100).toFixed(1)
+   c.save()
+   if(count===4){c.translate(x,y);c.scale(.79,.79);c.translate(-x,-y)}
    circle(x,y,66,white,-97,97,5);circle(x,y,66,'#ff5839',89,106,7)
    c.save();c.translate(x,y)
    for(let k=0;k<=10;k++){c.save();c.rotate((-97+k*19.4)*rad);line(0,-63,0,-(k%2?55:48),white,2);c.restore()}
    needle(c,-97+ratio*186,60,col,4);c.restore()
    box(x-49,y+4,98,35,'#0c1820')
-   text(value,x,y+31,27,col)
+   text(value,x,y+31,27,col);c.restore()
   }
-  text('FF  '+round(s.flow/2),x,340,22,col)
+  text('FF '+round(s.flow/count),x,340,count===4?18:22,col)
  }
- text('N1',250,107,21,cyan);text('%',250,135,17,cyan)
- text('EGT',250,247,21,cyan);text('°C',250,275,17,cyan)
+ if(count!==4){
+  const center=count===1?101:250
+  text('N1',center,107,21,cyan);text('%',center,135,17,cyan)
+  text('EGT',center,247,21,cyan);text('°C',center,275,17,cyan)
+  if(count===1)text(s.rpm>.87?'AB ON':'MIL',410,205,20,s.rpm>.87?amber:col)
+ }else text('EGT °C',250,200,17,cyan)
  line(9,360,491,360,'#a5b2bf')
  text('FOB  '+round(s.fuel)+' KG',15,397,21,col,'left')
  text('FLAPS '+s.flapPos.toFixed(1),15,439,21,col,'left')

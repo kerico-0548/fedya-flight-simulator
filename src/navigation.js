@@ -1,11 +1,15 @@
 import {local,angle,rad,clamp,dir,distance,km} from './data'
 import {layers} from './layers'
 let loading
+const image=url=>new Promise((resolve,reject)=>{
+ const el=new Image()
+ el.onload=()=>resolve(el);el.onerror=reject;el.src=url
+})
 export function geography(){
  return loading??=Promise.all([
    layers(),fetch('./cities.json').then(r=>r.json()),
-   new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=fail;image.src='./globe.webp'})
- ]).then(([raster,points,bitmap])=>({raster,cities:points.map(([lat,lon,name,pop])=>({lat,lon,name,pop})),bitmap}))
+   image('./globe.webp'),...['pastures','canopy','alpine','district'].map(k=>image('./terrain/'+k+'.webp'))
+ ]).then(([raster,points,bitmap,fields,forestMap,cliffs,blocks])=>({raster,materials:{fields,forestMap,cliffs,blocks},cities:points.map(([lat,lon,name,pop])=>({lat,lon,name,pop})),bitmap}))
 }
 const ranges=[2,5,10,20,40,80,160,320,640]
 const stroke=(c,color,width=2)=>{c.strokeStyle=color;c.lineWidth=width;c.stroke()}
@@ -33,8 +37,10 @@ export function navigation(state,world,geo,airports){
     const xx=(lon+180)*15,w=row+Math.floor(xx),g=xx%1
     const l=w%5400===5399?w-5399:w+1
     const h=(world[w]*(1-g)+world[l]*g)*(1-b)+(world[w+5400]*(1-g)+world[l+5400]*g)*b
-    const elev=Math.min(h*1.35,100),shade=clamp((h-world[l])*1.2,-19,19)||0
-    const land=h>.52
+    const detailed=size<160000&&world.region
+    const m=detailed?state.terrain({lat,lon}):null
+    const elev=Math.min((detailed?m/25:h)*1.35,100),shade=clamp((h-world[l])*1.2,-19,19)||0
+    const land=detailed?m>=0:h>.52
     const ix=4*(i+N*j)
     image.data[ix]=land?24+elev+shade:8;image.data[ix+1]=land?61+elev*.55+shade:37
     image.data[ix+2]=land?53+elev*.18+shade:67;image.data[ix+3]=255
