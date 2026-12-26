@@ -1,7 +1,7 @@
 export const planes=[
- {title:'Airbus A320neo',type:'Пассажирский лайнер', cruise:828,vr:139,stall:119,ref:136,thrust:3.58,span:35.8,ground:3.8,roll:22,slope:10,gear:true,scale:1,runway:1600},
- {title:'Gulfstream G650',type:'Бизнес-джет',cruise:904,vr:120,stall:103,ref:120,thrust:4.08,span:30.4,ground:2.61,roll:26,slope:11,gear:true,scale:.82,runway:1250},
- {title:'Cessna 172',type:'Лёгкий самолёт',cruise:222,vr:55,stall:46,ref:62,thrust:2.45,span:11.1,ground:1.37,roll:37,slope:8,gear:false,scale:.33,runway:380}
+ {title:'Airbus A320neo',type:'Пассажирский лайнер', cruise:828,vr:139,stall:119,ref:136,thrust:3.58,fuel:17500,burn:2400,span:35.8,ground:3.8,roll:22,slope:10,gear:true,scale:1,runway:1600},
+ {title:'Gulfstream G650',type:'Бизнес-джет',cruise:904,vr:120,stall:103,ref:120,thrust:4.08,fuel:14200,burn:1460,span:30.4,ground:2.61,roll:26,slope:11,gear:true,scale:.82,runway:1250},
+ {title:'Cessna 172',type:'Лёгкий самолёт',cruise:222,vr:55,stall:46,ref:62,thrust:2.45,fuel:144,burn:26,span:11.1,ground:1.37,roll:37,slope:8,gear:false,scale:.33,runway:380}
 ]
 export const weather=['Ясно','Облачно','Дождь','Боковой ветер'],times=['Утро','День','Закат','Ночь']
 export const jobs=[

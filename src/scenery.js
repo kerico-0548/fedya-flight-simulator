@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {clamp,local,rad,distance} from './data'
 import {random} from './earth'
+import {nearbyCities,cityscape} from './city'
 const v=(x,y,z)=>new T.Vector3(x,y,z),sRGB=n=>new T.Color(n).convertLinearToSRGB()
 const daylight=[
  [0x458cc6,0xffddb4,0xffdaa9,0.87],
@@ -58,7 +59,10 @@ uniform sampler2D noiseMap;
 float n(vec2 p){return texture2D(noiseMap,p/256.).r;}
 float f(vec2 p){return .5*n(p)+.25*n(p*2.08)+.15*n(p*4.17)+.07*n(p*8.4)+.03*n(p*17.3);}
 `
-export function landscape(scene,state,hour,wx,quality){
+export function landscape(scene,state,hour,wx,quality,worldData){
+ const cities=cityscape(scene,state,worldData,hour,quality)
+ const globe=new T.Texture(worldData.bitmap)
+ globe.wrapS=T.RepeatWrapping;globe.needsUpdate=true
  const rand=random(538)
  const [blue,haze,light,intensity]=daylight[hour],wet=wx===2
  const direction=(state.from.axis+(hour===0?-38:41))*rad
@@ -72,7 +76,11 @@ export function landscape(scene,state,hour,wx,quality){
  scene.fog=new T.FogExp2(new T.Color().copy(horizon).convertSRGBToLinear(),1.42/fog)
  const noise=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*255),256,256,T.RedFormat)
  noise.magFilter=noise.minFilter=T.LinearFilter;noise.wrapS=noise.wrapT=T.RepeatWrapping;noise.needsUpdate=true
- const uniforms={noiseMap:{value:noise},sun:{value:sun},haze:{value:horizon},zenith:{value:sRGB(blue).lerp(horizon,wet?.65:0)},day:{value:intensity},cloud:{value:[.56,.36,.25,.49][wx]},t:{value:0},fogD:{value:fog},landMap:{value:farmland()},offset:{value:new T.Vector2()}}
+ const layerCanvas=document.createElement('canvas')
+ layerCanvas.width=layerCanvas.height=[768,1280,1792][quality]
+ const layerContext=layerCanvas.getContext('2d')
+ const region=new T.CanvasTexture(layerCanvas)
+ const uniforms={region:{value:region},regionShift:{value:new T.Vector2()},globe:{value:globe},noiseMap:{value:noise},sun:{value:sun},haze:{value:horizon},zenith:{value:sRGB(blue).lerp(horizon,wet?.65:0)},day:{value:intensity},cloud:{value:[.56,.36,.25,.49][wx]},t:{value:0},fogD:{value:fog},landMap:{value:farmland()},offset:{value:new T.Vector2()}}
  const sky=new T.Mesh(new T.SphereGeometry(68000,32,20),new T.ShaderMaterial({
   uniforms,depthWrite:false,side:T.BackSide,
   vertexShader:`varying vec3 dir;void main(){ dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -93,36 +101,64 @@ export function landscape(scene,state,hour,wx,quality){
   }`
  }))
  sky.renderOrder=-2;sky.frustumCulled=false;scene.add(sky)
- const N=[88,132,180][quality],geo=new T.PlaneGeometry(1,1,N,N)
+ const N=[94,148,204][quality],geo=new T.PlaneGeometry(1,1,N,N)
  geo.rotateX(-Math.PI/2)
+ const coords=new T.BufferAttribute(new Float32Array((N+1)**2*3),3);geo.setAttribute('locationInfo',coords)
  const ground=new T.Mesh(geo,new T.ShaderMaterial({
   uniforms,side:T.DoubleSide,
-  vertexShader:`varying vec3 wp;varying vec3 norm;
-  void main(){wp=(modelMatrix*vec4(position,1.)).xyz;norm=normal;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
+  vertexShader:`attribute vec3 locationInfo;varying vec3 info;varying vec3 wp;varying vec3 norm;
+  void main(){info=locationInfo;wp=(modelMatrix*vec4(position,1.)).xyz;norm=normal;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);}`,
   fragmentShader:fbm+`
-   varying vec3 wp;varying vec3 norm;uniform sampler2D landMap;uniform vec2 offset;
+   varying vec3 info;varying vec3 wp;varying vec3 norm;uniform sampler2D globe;uniform sampler2D landMap;uniform sampler2D region;uniform vec2 regionShift;uniform vec2 offset;
    uniform vec3 haze,sun;uniform float fogD,t,day;
    void main(){
     vec2 p=wp.xz+offset;
     float d=distance(wp,cameraPosition);
     float h=wp.y;
     vec3 col;
+    vec3 realColor=texture2D(globe,info.xy).rgb;
     if(h< -1.){
-     float wave=n(p*.11+t*.4);
-     vec3 w=normalize(vec3(.04*wave,1.,.05*n(p*.3+t)));
-     float gl=pow(max(0.,dot(reflect(normalize(wp-cameraPosition),w),sun)),180.);
-     col=mix(vec3(.04,.25,.37),vec3(.11,.44,.53),.38+wave*.16)+gl*vec3(1.,.85,.56);
+     float wave=n(p*vec2(.04,.22)+t*.57);
+     float wave2=n(p*vec2(.16,.033)-t*.32);
+     vec3 w=normalize(vec3(.15*(wave-.5),1.,.16*(wave2-.5)));
+     vec3 reflection=reflect(normalize(wp-cameraPosition),w);
+     float gl=pow(max(.0,dot(reflection,sun)),168.);
+     float shallows=smoothstep(-5.4,-1.,h);
+     col=mix(vec3(.03,.17,.265),vec3(.07,.49,.5),shallows)+vec3(.039,.072,.089)*(wave+wave2);
+     col=mix(col,haze,.28*pow(1.-abs(reflection.y),7.))+gl*vec3(1.,.84,.49);
+     col+=vec3(.59,.69,.66)*smoothstep(-2.,-1.,h)*wave;
     }else{
-     vec3 base=pow(texture2D(landMap,p/6200.).rgb,vec3(.46));
-     vec3 fine=pow(texture2D(landMap,p/370.).rgb,vec3(.46));
-     float forest=smoothstep(.48,.69,f(p*.00084));
-     col=mix(base,vec3(.15,.26,.16),forest)*(.75+fine*.68);
-     float rugged=max(smoothstep(480.,2100.,h),smoothstep(.02,.3,1.-norm.y));
-     col=mix(col,vec3(.31,.31,.288)*(.55+fine),rugged);
-     col=mix(col,vec3(.85,.89,.93),smoothstep(2200.,3050.,h+(n(p*.003)-.4)*620.));
-     col*=.8+.51*max(0.,dot(normalize(norm),sun));
-     col*=.83+.26*f(p*.00053);
-     if(day<.25)col+=vec3(3.9,2.4,.75)*step(.89,n(floor(p/24.)+.5))*smoothstep(.52,.63,n(p*.0007));
+     vec2 st=mat2(.915,-.403,.403,.915)*p;
+     vec2 uv=st*.00022+vec2(f(p*.00035),n(p*.00019))*.127;
+     vec3 base=pow(texture2D(landMap,uv).rgb,vec3(.45));
+     float shrub=n(p*.175);
+     float detail=n(st*.82)*.45+shrub*.32+n(p*2.7)*.23;
+     float forest=smoothstep(.43,.64,f(p*.00074)+.13*(shrub-.5));
+     float canopy=n(p*.103)*.45+n(p*.032)*.55;
+     col=mix(base,vec3(.128,.248,.135)*(.53+.88*canopy),forest);
+     float desert=smoothstep(.01,.19,realColor.r-realColor.g);
+     col=mix(col,vec3(.68,.53,.355)*(.63+.62*f(st*.0011)),desert);
+     float rugged=max(smoothstep(430.,2150.,h),smoothstep(.018,.21,1.-norm.y));
+     col=mix(col,vec3(.31,.304,.278)*(.47+canopy),rugged);
+     col=mix(col,vec3(.90,.92,.966),max(smoothstep(2200.,3180.,h+640.*(canopy-.4)),smoothstep(.69,.93,min(realColor.r,realColor.b))));
+     vec2 localUV=(wp.xz-regionShift)*vec2(1.,-1.)/48000.;
+     float inside=1.-smoothstep(.415,.5,max(abs(localUV.x),abs(localUV.y)));
+     vec3 atlas=texture2D(region,localUV+.5).rgb*inside;
+     float built=smoothstep(.04,.74,mix(info.z,atlas.r,inside*.92)+(n(p*.00132)-.5)*.36);
+     vec2 grid=p+vec2(n(p*.00027),n(p*.00047))*650.;
+     vec2 road=abs(fract(grid/vec2(180.,125.))-.5);
+     float street=smoothstep(.455,.49,max(road.x,road.y));
+     float houses=n(floor(p/vec2(18.,13.))+.5);
+     vec3 urban=mix(vec3(.475,.457,.43)*(.74+houses*.52),vec3(.25,.256,.243),street);
+     urban=mix(urban,vec3(.14,.253,.164),smoothstep(.59,.83,n(p*.0023)));
+     col=mix(col,urban,built*(1.-rugged*.84)*.89);
+     col=mix(col,realColor*1.14,smoothstep(600.,18800.,d)*.58);
+     col=mix(col,vec3(.045,.209,.287),smoothstep(.19,.74,atlas.b));
+     col=mix(col,vec3(.41,.389,.353),smoothstep(.12,.87,atlas.g));
+     col*=.67+.78*max(0.,dot(normalize(norm),sun));
+     col*=1.+(.74*detail-.37)*(1.-smoothstep(150.,2750.,d));
+     col*=.78+.38*f(p*.00053+t*.0015);
+     if(day<.25)col+=vec3(3.4,1.72,.47)*(built*(step(.82,houses)+street*.39)+atlas.g*.64);
     }
     float k=d/fogD;
     col*=mix(vec3(.28,.35,.55),vec3(1.11,1.04,.99),day);
@@ -131,24 +167,52 @@ export function landscape(scene,state,hour,wx,quality){
  }))
  ground.frustumCulled=false;scene.add(ground)
  const clouds=new T.Group()
- const puff=canvasTexture(128,128,c=>{
-  const grad=c.createRadialGradient(64,64,5,64,64,63)
-  grad.addColorStop(0,'#ffffffff');grad.addColorStop(.52,'#ffffffaa');grad.addColorStop(1,'#ffffff00')
-  c.fillStyle=grad;c.fillRect(0,0,128,128)
+ const puff=canvasTexture(256,192,c=>{
+  const dice=random(85)
+  for(let i=0;i<330;i++){
+   const x=dice()*182+37,y=122-dice()*66*Math.sin(x/244*Math.PI)
+   const size=dice()*23+10
+   const body=Math.round(182+65*i/330)
+   const grad=c.createRadialGradient(x,y,1,x,y,size)
+   grad.addColorStop(0,'rgba('+body+','+body+','+Math.min(body+10,255)+',.49)')
+   grad.addColorStop(.48,'rgba('+body+','+body+','+Math.min(body+12,255)+',.24)')
+   grad.addColorStop(1,'#f8faff00')
+   c.fillStyle=grad;c.fillRect(x-size,y-size,size*2,size*2)
+  }
  })
  const sprite=new T.SpriteMaterial({map:puff,transparent:true,opacity:.66,depthWrite:false,color:hour===3?0x2a364b:wet?0x8895a4:hour===2?0xffe6d9:0xf0f6ff})
  for(let i=0;i<([8,18,26,10][wx]);i++){
   let x=rand()*44000-22000,z=rand()*44000-22000,y=wet?1100:2300+rand()*1800
   for(let j=0;j<5;j++){
    const ob=new T.Sprite(sprite)
-   ob.position.set(x+rand()*2500,y+rand()*500,z+rand()*1500);ob.scale.set(3300+rand()*1800,850+rand()*1000,1)
+   ob.position.set(x+rand()*2500,y+rand()*500,z+rand()*1500);ob.scale.set(2400+rand()*1850,1480+rand()*1350,1)
    clouds.add(ob)
   }
  }
  scene.add(clouds)
- let origin,anchor=new T.Vector2(),last
- const spacing=i=>{const u=(2*i/N-1);return u*8800+u**5*48500}
+ let origin,anchor=new T.Vector2(),last,regionCenter
+ const spacing=i=>{const u=(2*i/N-1);return u*6540+u**5*51000}
  function update(s,camera){
+  cities(s)
+  if(!regionCenter||distance(s.pos,regionCenter)>8000){
+   regionCenter={...s.pos}
+   layerContext.fillStyle='#000';layerContext.fillRect(0,0,layerCanvas.width,layerCanvas.height)
+   worldData.raster(layerContext,regionCenter,48000)
+   // Reserve clear grass shoulders and the approach corridor in the city mask.
+   const k=layerCanvas.width/48000
+   for(const a of [s.from,s.to]){
+    const p=local(regionCenter,a)
+    if(Math.hypot(p.x,p.z)>34000)continue
+    layerContext.save()
+    layerContext.translate(layerCanvas.width*.5+p.x*k,layerCanvas.height*.5+p.z*k)
+    layerContext.rotate(a.axis*rad)
+    layerContext.fillStyle='#000';layerContext.fillRect(-315*k,-(a.len*.5+490)*k,800*k,(a.len+980)*k)
+    layerContext.restore()
+   }
+   region.needsUpdate=true
+  }
+  const regionOffset=local(s.pos,regionCenter)
+  uniforms.regionShift.value.set(regionOffset.x,regionOffset.z)
   uniforms.t.value=s.time
   sky.position.copy(camera.position)
   if(!origin||distance(origin,s.pos)>1500){
@@ -159,11 +223,18 @@ export function landscape(scene,state,hour,wx,quality){
    const a=geo.attributes.position
    origin={...s.pos}
    const latScale=111195*Math.max(.003,Math.cos(origin.lat*rad))
+   const places=nearbyCities(worldData,origin,68000).slice(0,14).map(p=>({...local(origin,p),r:p.size}))
    for(let i=0,m=0;i<=N;i++)for(let j=0;j<=N;j++,m++){
     const x=spacing(j),z=spacing(i),y=s.terrain({lat:origin.lat-z/111195,lon:origin.lon+x/latScale})
+    let town=0
+    for(const place of places){
+     const u=(x-place.x)/place.r,v=(z-place.z)/place.r
+     town=Math.max(town,1-u*u-v*v)
+    }
+    coords.setXYZ(m,(origin.lon+x/latScale+180)/360,(origin.lat-z/111195+90)/180,town)
     a.setXYZ(m,x,y-.34,z)
    }
-   a.needsUpdate=true;geo.computeVertexNormals()
+   coords.needsUpdate=true;a.needsUpdate=true;geo.computeVertexNormals()
   }
   const gap=local(s.pos,origin)
   ground.position.set(gap.x,0,gap.z)

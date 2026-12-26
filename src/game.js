@@ -1,19 +1,26 @@
-import {ic,btn,$,notify,safe} from './ui'
+import {ic,btn,$,notify,safe,get,set} from './ui'
 import {planes,dir,km,angle,clamp} from './data'
 import {globe,terrain} from './earth'
 import {Flight} from './physics'
 import {makeView} from './view'
 import './game.css'
-export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}){
+import './deck.css'
+import {geography,navigation} from './navigation'
+import {panels} from './panels'
+export async function createGame({pref,job,leg,a,b,airports,approach,audio,onEnd,onPause}){
  const host=$('#game'),plane=planes[job.plane]
- const state=new Flight(plane,a,b,job.wx,terrain(await globe(),a,b))
+ const [earth,geo]=await Promise.all([globe(),geography()])
+ const state=new Flight(plane,a,b,job.wx,terrain(earth,a,b))
+ const nav=navigation(state,earth,geo,airports)
  if(approach){state.final();state.trim=-3}
  state.flown=0
  const cell=(title,id,sub)=>'<div class="readout"><label>'+title+'</label><b id="'+id+'"></b><span id="'+id+'Sub">'+sub+'</span></div>'
- host.innerHTML='<canvas id="overlay"></canvas><div class="bar">'+btn('pause','Pause','Пауза')+'<button id="ap">АП</button><button id="rate">×1</button><button class="path" data-do="pause">'+safe(a.code)+ic('ArrowRight',14)+safe(b.code)+'</button><button id="skip" title="Перейти к посадке" aria-label="Перейти к посадке">'+ic('PlaneLanding')+'</button><button id="cam" aria-label="Сменить камеру">'+ic('Camera')+'</button></div>'+
+ host.innerHTML='<canvas id="overlay"></canvas><div class="bar">'+btn('pause','Pause','Пауза')+'<button id="ap">АП</button><button id="rate">×1</button><button class="path" data-do="pause">'+safe(a.code)+ic('ArrowRight',14)+safe(b.code)+'</button><button id="skip" title="Перейти к посадке" aria-label="Перейти к посадке">'+ic('PlaneLanding')+'</button><button id="systems" aria-label="Системы самолёта">'+ic('SlidersHorizontal')+'</button><button id="cam" aria-label="Сменить камеру">'+ic('Camera')+'</button></div>'+
  '<div class="meters">'+cell('Скорость','speed','уз')+cell('Курс','heading','')+cell('Высота','alt','м')+'</div><div id="advice"></div>'+
  '<div class="controls"><div id="power"><span>Тяга</span><div class="rail"><i></i><b></b></div><strong>0%</strong></div><div id="switches"><button id="gear">'+ic('Disc3')+'Шасси</button><button id="flap">'+ic('ChevronsUp')+'Закр. 1</button><button id="brake">Тормоз</button></div><div class="steer"><div id="stick"><i></i></div><div id="rudder"><i></i></div></div></div>'
- const view=await makeView(host,state,job,pref.quality)
+ host.insertAdjacentHTML('beforeend','<button id="mini" aria-label="Открыть мини-карту"><canvas width="260" height="260"></canvas><span></span></button><button id="mapKey" aria-label="Карта полёта">'+ic('Map')+'</button><section id="avionics" hidden></section>')
+ let popup
+ const view=await makeView(host,state,job,pref.quality,geo,nav,k=>popup.action(k),get('camera',1))
  const sound=audio&&pref.sound?engine(audio,plane.gear):null
  const ac=new AbortController()
  const on=(el,type,fn)=>el.addEventListener(type,fn,{signal:ac.signal})
@@ -21,20 +28,28 @@ export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}
  const ap=$('#ap'),speed=$('#speed'),heading=$('#heading'),alt=$('#alt'),tips=$('#advice'),lever=$('#power'),stick=$('#stick'),rudder=$('#rudder'),gear=$('#gear'),flap=$('#flap'),brake=$('#brake'),time=$('#rate')
  const throttle=lever.querySelector('strong'),level=$('.rail i'),knob=$('.rail b'),course=$('#headingSub'),vsi=$('#altSub')
  const setRate=n=>{rate=n;time.textContent='×'+n}
- const manual=()=>{if(state.auto){state.auto=false;setRate(1);state.brake=false;state.trim=state.stage==='final'?-3:0}}
+ const manual=()=>{if(state.auto){state.auto=false;setRate(1);state.brake=false;state.hold={hdg:null,ias:null,alt:null};state.trim=state.stage==='final'?-3:0}}
  function toggle(){
   if(state.auto){manual();notify('Ручное управление');return}
-  state.auto=true;state.trim=0
+  if(!state.engine)return notify('Запустите двигатель в разделе «Системы»')
+  state.auto=true;state.trim=0;state.spoilers=false;state.parking=false
+  state.hold={hdg:null,alt:null,ias:null}
   if(state.stage!=='final'&&state.dist<9000&&state.remaining>0&&Math.abs(state.rel.x)<1000)state.stage='final'
   notify('Автопилот ведёт самолёт')
  }
+ popup=panels(host,state,nav,manual,toggle,job)
+ $('#mini').onclick=$('#mapKey').onclick=()=>popup.action('map')
+ $('#systems').onclick=()=>popup.action('sys')
  ap.onclick=toggle
  time.onclick=()=>{
   const steps=state.auto?[1,4,16,64,256]:[1,2,4]
   setRate(steps[(steps.indexOf(rate)+1)%steps.length])
   if(rate===4&&!state.auto)notify('С автопилотом доступно ускорение до ×256')
  }
- $('#cam').onclick=()=>notify(['Вид сзади','Из кабины','Левое крыло'][view.camera()])
+ $('#cam').onclick=()=>{
+  const mode=view.camera();set('camera',mode)
+  notify(['Вид сзади','Из кабины','Левое крыло'][mode])
+ }
  $('#skip').onclick=()=>{if(!state.landed){final();notify('Заход на ВПП '+state.to.rwy)}}
  if(!plane.gear){gear.disabled=true;gear.title='Неубираемые шасси'}
  gear.onclick=()=>{if(!state.ground&&plane.gear){manual();state.gear=!state.gear}}
@@ -71,11 +86,12 @@ export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}
  }
  on(window,'keydown',e=>{
   if(!running)return
+  if(e.code==='Escape'&&popup.open){e.preventDefault();popup.close();return}
   if(e.code==='Escape'||e.code==='KeyP'){e.preventDefault();onPause();return}
   if(['KeyW','KeyS','KeyA','KeyD','Space'].includes(e.code)||e.code.startsWith('Arrow')){
    e.preventDefault();manual();if(e.code.startsWith("Arrow"))state.trim=0;keys[e.code]=true;keyControl()
   }
-  if(!e.repeat)({KeyC:$('#cam'),KeyG:gear,KeyF:flap,KeyM:ap})[e.code]?.click()
+  if(!e.repeat)({KeyC:$('#cam'),KeyG:gear,KeyF:flap,KeyM:ap,KeyN:$('#mini'),KeyB:$('#systems')})[e.code]?.click()
  })
  on(window,'keyup',e=>{if(running&&keys[e.code]){delete keys[e.code];keyControl()}})
  on(document,'visibilitychange',()=>{if(document.hidden&&running)onPause()})
@@ -88,7 +104,7 @@ export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}
   const bearing=angle(s.course-s.hdg)
   course.textContent=(bearing< -4?'‹ ':'')+dir(s.course)+(bearing>4?' ›':'')+' · '+km(s.dist)
   vsi.textContent=(s.vs>0?'+':'')+s.vs.toFixed(1)+' м/с'
-  tips.textContent=pref.hints||s.stalled?(s.auto?'АП · '+(s.ground?s.landed?'Торможение':'Взлёт':s.stage==='final'?'Заход на ВПП '+s.to.rwy:'По маршруту в '+b.code):s.info):''
+  tips.textContent=pref.hints||s.stalled?(s.auto?'АП · '+(s.ground?s.landed?'Торможение':'Взлёт':s.stage==='final'?'Заход на ВПП '+s.to.rwy:Object.values(s.hold).some(v=>v!==null)?'Заданный режим':'По маршруту в '+b.code):s.info):''
   tips.classList.toggle('warn',s.stalled)
   const pct=Math.round(s.throttle*100)+'%'
   throttle.textContent=pct;level.style.height=pct;knob.style.bottom=pct
@@ -108,17 +124,20 @@ export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}
   let i=0
   while(acc>=1/60&&i++<2400&&!state.end){
    state.step(1/60)
-   state.flown+=state.speed/60;acc-=1/60
+   state.flown+=state.gs/60;acc-=1/60
+   if(!state.auto&&rate>4)setRate(1)
    if(state.auto&&state.stage==='final'&&rate>16){setRate(16);acc=0}
    if(state.landed&&rate>4){setRate(4);acc=0}
   }
+  nav.draw(state,now)
   view.draw(state,dt)
+  popup.draw(now)
   if(frame++%2===0||state.end)redraw()
   if(state.end){pause();onEnd(state);return}
   request=requestAnimationFrame(loop)
  }
  function pause(){
-  running=false;cancelAnimationFrame(request)
+  popup.close();running=false;cancelAnimationFrame(request)
   keys={};keyControl();sound?.mute()
  }
  function resume(){
@@ -128,7 +147,7 @@ export async function createGame({pref,job,leg,a,b,approach,audio,onEnd,onPause}
   request=requestAnimationFrame(loop)
  }
  function final(){
-  state.final();setRate(1);acc=0
+  nav.reset();state.final();setRate(1);acc=0
   if(!state.auto)state.trim=-3
  }
  return {state,final,pause,resume,dispose(){pause();ac.abort();view.dispose();sound?.dispose();$('#notice').classList.remove('visible')}}
@@ -147,7 +166,7 @@ function engine(a,jet){
    const t=a.currentTime
    filter.frequency.setTargetAtTime(190+s.rpm*(jet?960:310)+s.speed*2,t,.2)
    rotor.frequency.setTargetAtTime((jet?96:41)*(1+2.35*s.rpm),t,.18)
-   gain.gain.setTargetAtTime(.054+.19*s.rpm+s.ias*.00019,t,.15)
+   gain.gain.setTargetAtTime((s.engine?.054:0)+.19*s.rpm+s.ias*.00019,t,.15)
   },
   mute(){gain.gain.setTargetAtTime(0,a.currentTime,.025)},
   dispose(){noise.stop();rotor.stop();gain.disconnect()}

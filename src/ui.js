@@ -18,7 +18,7 @@ export function notify(msg){
  el.textContent=msg
  el.classList.add('visible')
  clearTimeout(timeout)
- timeout=setTimeout(()=>el.classList.remove('visible'),3800)
+ timeout=setTimeout(()=>el.classList.remove('visible'),1850)
 }
 export const num=n=>Math.round(n).toLocaleString('ru-RU')
 export const get=(k,fallback)=>{try{return JSON.parse(localStorage['fedya-'+k])??fallback}catch{return fallback}}

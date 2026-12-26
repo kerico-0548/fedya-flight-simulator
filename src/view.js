@@ -4,19 +4,24 @@ import {landscape} from './scenery'
 import {airfield} from './airport'
 import {clamp,rad,angle,dir} from './data'
 import {random} from './earth'
+import {makeDeck} from './deck'
 
-export async function makeView(host,state,job,quality){
- const model=(await new GLTFLoader().loadAsync('./model/'+job.plane+'.glb')).scene
+export async function makeView(host,state,job,quality,geo,nav,action,initial){
+ const [aircraft,deck]=await Promise.all([new GLTFLoader().loadAsync('./model/'+job.plane+'.glb'),makeDeck(host,job,nav,action,quality)])
+ const model=aircraft.scene
  const render=new T.WebGLRenderer({antialias:quality>0,alpha:false,powerPreference:'high-performance'})
  render.setPixelRatio(Math.min(window.devicePixelRatio,[.88,1.35,2][quality]))
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.75,82000)
- const surface=landscape(scene,state,job.hour,job.wx,quality)
- const airports=[state.from,state.to].map(a=>airfield(scene,a,job.hour,quality))
+ const surface=landscape(scene,state,job.hour,job.wx,quality,geo)
+ const airports=[state.from,state.to].map(a=>airfield(scene,a,job.hour,quality,job.wx))
  const canvas=render.domElement
  canvas.className='view'
  host.prepend(canvas)
  const glass=host.querySelector('#overlay'),ctx=glass.getContext('2d')
- let width,height,mode=0,orbit=0,elevation=.235,gear=1
+ let width,height,mode=initial,orbit=0,elevation=.235,gear=1
+ host.classList.toggle('interior',mode===1)
+ const headlights=new T.SpotLight(0xfff1cc,0,350,.27,.54,1.4)
+ scene.add(headlights,headlights.target)
  const props=[],wheels=[]
  const shiftLight=new T.DirectionalLight(0xffe6c6,job.hour===3?.36:1.04)
  shiftLight.position.set(-5,3,-7)
@@ -71,18 +76,21 @@ export async function makeView(host,state,job,quality){
  }
  function draw(s,dt){
   if(width!==host.clientWidth||height!==host.clientHeight)resize()
-  gear+=clamp(+s.gear-gear,-dt*.55,dt*.55)
+  gear=s.gearPos
   const hdg=-s.hdg*rad
   for(const {hinge,side,aileron} of moving){
-   const target=aileron?-side*s.stickX*.36:s.flaps*.3
+   const target=aileron?-side*s.stickX*.36:s.flapPos*.3
    hinge.rotation.x+=clamp(target-hinge.rotation.x,-dt*.62,dt*.62)
   }
-  beacons.forEach(b=>b.scale.setScalar((s.time%1.4)<.12?2.45:1.15))
+  beacons.forEach(b=>{b.visible=s.navLights;b.scale.setScalar((s.time%1.4)<.12?2.45:1.15)})
   const y=s.alt+s.p.ground+.13
   model.position.set(0,y,0)
   model.rotation.set(s.pitch*rad,hdg,-s.bank*rad,'YXZ')
+  headlights.intensity=s.lights?(job.hour===3?5800:530):0
+  headlights.position.set(0,-.8*scale,-17*scale).applyQuaternion(model.quaternion).add(model.position)
+  headlights.target.position.set(0,-6,-82).applyQuaternion(model.quaternion).add(model.position)
   wheels.forEach(w=>{w.visible=gear>.01;w.position.y=(1-gear)*s.p.ground*.95})
-  props.forEach(p=>{p.rotation.z=s.time*(12+96*s.rpm)})
+  props.forEach(p=>{p.rotation.z+=dt*((s.engine?12:0)+96*s.rpm)})
   shade.quaternion.copy(model.quaternion)
   shadow.visible=s.agl<65
   shadow.position.set(-s.agl*.6-1,s.alt-s.agl+.155,s.agl*.5+1)
@@ -100,7 +108,7 @@ export async function makeView(host,state,job,quality){
    cam.position.set(-scale*.46,scale*.86,-scale*12.7).applyQuaternion(model.quaternion).add(model.position)
    cam.quaternion.copy(model.quaternion)
    cam.rotateY(orbit)
-   cam.rotateX(-.072)
+   cam.rotateX(cam.aspect>1?-.169:-.111)
   }else{
    cam.position.set(-2.2*scale,3.6*scale,8*scale).applyQuaternion(model.quaternion).add(model.position)
    cam.quaternion.copy(model.quaternion)
@@ -111,18 +119,20 @@ export async function makeView(host,state,job,quality){
   render.render(scene,cam)
   ctx.clearRect(0,0,width,height)
   if(job.wx===2){
+   ctx.save()
+   if(mode===1){ctx.beginPath();ctx.rect(0,0,width,height*.46);ctx.clip()}
    ctx.strokeStyle='#bddaf457'
    ctx.beginPath()
    rain.forEach(([x,y,k])=>{
     let u=((x+.87*s.time)%1)*width,v=((y+(1+k)*s.time)%1)*height
     ctx.moveTo(u,v);ctx.lineTo(u+4+k*6,v+11+k*11)
-   });ctx.stroke()
+   });ctx.stroke();ctx.restore()
   }
-  if(mode===1)instruments(ctx,s,width,height)
+  if(mode===1)deck.draw(render,s,cam.aspect,orbit,performance.now())
  }
  function dispose(){
   const mats=new Set(),textures=new Set(),geometries=new Set()
-  scene.traverse(o=>{
+  for(const root of [scene,deck.scene])root.traverse(o=>{
    if(o.isInstancedMesh)o.dispose()
    if(o.geometry)geometries.add(o.geometry)
    if(o.material)mats.add(o.material)
@@ -136,44 +146,12 @@ export async function makeView(host,state,job,quality){
   for(const g of geometries)g.dispose()
   render.dispose();render.forceContextLoss()
  }
- return {draw,dispose,rotate(dx,dy){orbit-=dx*.006;elevation=clamp(elevation+dy*.004,.02,1.39)},camera(){mode=(mode+1)%3;orbit=0;elevation=.235;return mode}}
-}
-function instruments(c,s,w,h){
- const H=Math.round(h*(w<h?.58:.62)),r=Math.min(w*.109,h*.106)
- c.save()
- const colors=c.createLinearGradient(0,H,0,h)
- colors.addColorStop(0,'#2d3742');colors.addColorStop(.24,'#0e151d');colors.addColorStop(1,'#060a10')
- c.fillStyle=colors
- c.beginPath();c.moveTo(0,h);c.lineTo(0,H+32);c.quadraticCurveTo(w*.5,H-32,w,H+32);c.lineTo(w,h);c.fill()
- c.lineWidth=7;c.strokeStyle='#060b12';c.stroke()
- c.fillStyle='#20262e'
- for(let i of [1,-1]){
-  const x=i===1?w:0
-  c.beginPath();c.moveTo(x,0);c.lineTo(x-i*w*.055,0);c.lineTo(x-i*w*.15,H+18);c.lineTo(x,H+32);c.fill()
- }
- c.translate(w*.5,H+r+10)
- c.textAlign='center'
- c.font='600 '+Math.max(9,r*.21)+'px monospace'
- for(let i=-1;i<=1;i++){
-  c.save();c.translate(i*r*2.35,0)
-  c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fillStyle='#0a1119';c.fill()
-  c.lineWidth=4;c.strokeStyle='#36404a';c.stroke();c.clip()
-  if(!i){
-   c.save();c.rotate(s.bank*rad);c.translate(0,s.pitch*r/23)
-   c.fillStyle='#217cba';c.fillRect(-r*2,-r*4,r*4,r*4)
-   c.fillStyle='#945632';c.fillRect(-r*2,0,r*4,r*4)
-   c.fillStyle='white'
-   for(let j=-4;j<=4;j++){let len=j===0?r:!((j+6)%2)?r*.33:r*.17;c.fillRect(-len,j*r*.23,len*2,1.4)}
-   c.restore();c.fillStyle='#ffce4d';c.fillRect(-r*.64,-1,r*.48,3);c.fillRect(r*.16,-1,r*.48,3)
-  }else{
-   let val=i<0?s.ias:s.alt*3.281
-   c.fillStyle='#d2e8ef'
-   for(let j=0;j<40;j++){c.rotate(Math.PI/20);c.fillRect(-.65,-r*.96,1.3,r*(j%5?.07:.15))}
-   c.fillText(i<0?'KTS':'FT',0,-r*.25)
-   c.save();c.rotate(val*(i<0?.016:.00628));c.fillStyle='#ffcb66';c.fillRect(-1,-.8*r,2.3,.83*r);c.restore()
-   c.fillStyle='#73f7af';c.fillText(String(Math.round(val)),0,r*.44)
-  }
-  c.restore()
- }
- c.restore()
+ return {draw,dispose,rotate(dx,dy){
+  orbit=mode===1?clamp(orbit-dx*.0016,-.41,.41):orbit-dx*.006
+  elevation=clamp(elevation+dy*.004,.02,1.39)
+ },camera(){
+  mode=(mode+1)%3;orbit=0;elevation=.235
+  host.classList.toggle('interior',mode===1)
+  return mode
+ }}
 }
